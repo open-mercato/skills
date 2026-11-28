@@ -1069,7 +1069,7 @@ fj_get_label_events "{prNumber}" "{label}"
 ```
 
 #### get-collaborator-permission
-`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`. Forgejo reports `owner`, `admin`, `write`, `read` or `none`; `owner` maps to `admin`. Forgejo has no `maintain` or `triage` level.
+`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`. Forgejo reports `owner`, `admin`, `write`, `read` or `none`; `owner` maps to `admin`. Forgejo has no `maintain` or `triage` level. **The endpoint answers only a repository admin or the user being asked about**, so the descriptor's token must belong to a repository admin; otherwise every other login's read fails, and with `prTriage.coreTeamFile: null` every author and labeler is treated as external (fail closed). Use a core team file when the token cannot be an admin.
 ```bash
 fj_get_collaborator_permission() {
   case "$1" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac

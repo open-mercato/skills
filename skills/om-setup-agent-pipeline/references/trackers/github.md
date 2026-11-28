@@ -598,11 +598,11 @@ gh_get_label_events "{prNumber}" "{label}"
 gh_get_collaborator_permission() {
   case "$1" in ''|*[!A-Za-z0-9-]*) return 1 ;; esac
   perm_json=$(gh api "repos/$(tracker_repo)/collaborators/$1/permission") || return 1
-  printf '%s' "$perm_json" | jq -ce --arg login "$1" '(.role_name // .permission) as $p | if ($p | type) != "string" then error("unreadable permission") else {login: $login, permission: ({"admin": "admin", "maintain": "maintain", "write": "write", "triage": "triage", "read": "read", "none": "none"}[$p] // error("unknown permission"))} end'   # permission normalizer
+  printf '%s' "$perm_json" | jq -ce --arg login "$1" '{"admin": "admin", "maintain": "maintain", "write": "write", "triage": "triage", "read": "read", "none": "none"} as $known | (if (.role_name | type) == "string" and $known[.role_name] != null then .role_name else .permission end) as $p | if ($p | type) != "string" then error("unreadable permission") else {login: $login, permission: ($known[$p] // error("unknown permission"))} end'   # permission normalizer
 }
 gh_get_collaborator_permission "{login}"
 ```
-GitHub's `role_name` distinguishes `maintain` and `triage`; the legacy `permission` field folds them into `write` and `read`. Bot accounts (`*[bot]`) are not looked up: consumers rule them out before the permission check.
+GitHub's `role_name` distinguishes `maintain` and `triage`; the legacy `permission` field folds them into `write` and `read`. An organization custom repository role reports its own name in `role_name`, so the read falls back to the base level in `permission`. Bot accounts (`*[bot]`) are not looked up: consumers rule them out before the permission check.
 
 #### checkout-pr
 `{prNumber}` → the PR's head available locally (needed for cross-repository fork PRs where the head branch cannot be fetched from `origin`).

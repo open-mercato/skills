@@ -1,0 +1,6 @@
+[
+  {"id": 11, "action": "add", "label": {"name": "human-triage-accepted"}, "user": {"username": "project_42_bot_abc"}, "created_at": "2026-11-20T10:00:00Z"},
+  {"id": 12, "action": "remove", "label": {"name": "human-triage-accepted"}, "user": {"username": "matgren"}, "created_at": "2026-11-20T11:00:00Z"},
+  {"id": 13, "action": "add", "label": {"name": "human-triage-accepted"}, "user": {"username": "matgren", "bot": false}, "created_at": "2026-11-21T08:00:00Z"},
+  {"id": 14, "action": "add", "label": {"name": "triaged"}, "user": {"username": "matgren"}, "created_at": "2026-11-21T08:30:00Z"}
+]

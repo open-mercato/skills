@@ -16,72 +16,93 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
-## 2026-11-28: Review waits for current-head triage and human acceptance
+## 2026-11-28: Opt-in review gate — triage and human acceptance before review
 
-**Breaking for review runs.** `om-review-pr` and `om-auto-review-pr` no
-longer start a review until two signals are on the PR; a PR missing one is
-reported as skipped, with the next action, and nothing is written (no
-review, comment, label or claim — `om-auto-review-pr` checks before it
-claims, so no `in-progress`).
+**Additive; nothing changes until you opt in.** An unchanged version-1
+`.ai/agentic.config.json` (no `prTriage`, or only `ciScopeFile`,
+`areaLabelPrefix`, `acceptanceLabel`) keeps today's behavior:
+`om-review-pr` runs `om-triage-pr` inline when triage is missing,
+`om-auto-review-pr` claims and reviews as before, `om-triage-pr` adds no
+new label, and the merge buddy finishes as before.
+
+**Opting in.** Set `prTriage.reviewGate: true`, or configure any of
+`acceptedLabel`, `triagedLabel`, `coreTeamFile` or `trustedBots` (an
+explicit `reviewGate: false` turns it off again). Then review does not
+start until:
 
 1. **Triaged:** the PR carries `prTriage.triagedLabel` (default `triaged`)
    and a trusted `om-triage-pr` comment's `CI-Triage-Head:` equals the
    current head. `om-triage-pr` adds the label with a complete triage and
-   removes it when triage is incomplete; your workflow should remove it on
-   every push. `om-review-pr` no longer runs `om-triage-pr` itself.
+   removes only that label when triage is incomplete; a workflow should
+   remove it on every push. Both `om-review-pr` and `om-auto-review-pr` run
+   `om-triage-pr` themselves first when the head is not triaged, then check
+   again, so chained runs never dead-end.
 2. **Accepted (external authors only):** `prTriage.acceptedLabel` (default
-   `human-triage-accepted`) was added by a human core maintainer, checked in
-   the timeline. A bot, the automation account or a skill never counts.
+   `human-triage-accepted`) was added by a human core maintainer, verified
+   through the label history. Bots and `trustedBots` never count; a
+   maintainer who accepts and then reviews in their own session does.
 
-**Label rename.** `human-triage-accepted` replaces the old `accepted`
-label, which no longer counts anywhere. Re-apply the new label by hand on
-open external PRs that were accepted with the old one.
+An opted-in example (open-mercato's):
 
-**Core vs external.** New key `prTriage.coreTeamFile` (default
-`.github/core-team.json`, read from the base branch): when set it is the
-only source, logins compared case-insensitively. It holds a JSON array of
-logins, or an object with a `logins` or `members` array (for example
-`{"source": "...", "updated": "...", "logins": ["alice"]}`). A missing or unreadable file
-makes every author external. Set `coreTeamFile: null` to keep the old rule
-(repository `write`/`maintain`/`admin` permission).
+```json
+"prTriage": {
+  "acceptanceLabel": "needs-triage",
+  "acceptedLabel": "human-triage-accepted",
+  "triagedLabel": "triaged",
+  "coreTeamFile": ".github/core-team.json",
+  "trustedBots": ["open-mercato-maintenance[bot]", "open-mercato-assistant[bot]", "dependabot[bot]"]
+}
+```
 
-**What to do:**
+With the gate on, the defaults are `acceptanceLabel: "needs-triage"`,
+`triagedLabel: "triaged"` and `coreTeamFile: ".github/core-team.json"`;
+with it off they stay `null` (permission-based core check, no acceptance
+draft, no triaged label).
 
-- Create the `triaged`, `human-triage-accepted` and `needs-triage` labels
-  (or set your names in `prTriage`), then run `om-triage-pr --open` once so
-  open PRs get the triaged label.
-- Add `.github/core-team.json` on the base branch, or set
-  `prTriage.coreTeamFile` to `null`.
-- List bot accounts whose PRs need no acceptance in `prTriage.trustedBots`
-  (default `[]`, logins compared case-insensitively, e.g.
-  `["dependabot[bot]"]`). Their PRs still need current-head triage, and a
-  trusted bot never counts as a human acceptor.
-- **Your automation account's own PRs.** Its PRs need acceptance unless
-  the account is listed in `.github/core-team.json` (or has write access
-  when `coreTeamFile` is `null`) or in `prTriage.trustedBots`. Without that,
-  every PR the pipeline opens waits for a maintainer.
-- `prTriage.acceptanceLabel` now defaults to `needs-triage` (was `null`);
-  set it to `null` to keep the acceptance draft off. **If your repository
-  already uses a generic `needs-triage` label** (for example for issues or
-  unsorted PRs), point `acceptanceLabel` at a dedicated label instead: every
-  PR carrying it gets an acceptance draft, and an external PR carrying it
-  stays out of `merge-queue` until a valid human core acceptance exists. A
-  valid acceptance satisfies the merge gate even if the marker is still on
-  the PR; the open-mercato workflow removes the marker on a valid
-  acceptance.
-- `om-auto-review-pr` runs `om-triage-pr` itself when the current head is
-  not triaged, then re-checks, so chained runs (including after the
-  buddy's own pushes) do not dead-end; `om-review-pr` still only checks.
-- `om-review-prs` sweeps report gated PRs as skipped. Under
-  `--orchestrated` the review returns `outcome=waiting-triage` or
+**Before you opt in:**
+
+- **Refresh tracker descriptors.** Re-sync `.ai/trackers/<tracker>.md`
+  from the shipped template (or run `om-apply-upgrade-notes`). It adds
+  **get-label-events** (who added a label, complete history) and
+  **get-collaborator-permission** (normalized repository permission) for
+  GitHub, GitLab and Forgejo; Linear and Jira delegate both to GitHub. An
+  older descriptor without them fails closed: external PRs are never
+  accepted and the skipped report says "tracker descriptor too old".
+- Create the `triaged`, `human-triage-accepted` and (if used)
+  `needs-triage` labels, then run `om-triage-pr --open` once so open PRs
+  get the triaged label.
+- Add the core team file on the base branch: a JSON array of logins, or an
+  object with a `logins` or `members` array (for example
+  `{"source": "...", "updated": "...", "logins": ["alice"]}`). When set it
+  is the only source, logins compared case-insensitively; a missing or
+  unreadable file makes every author external. Or set
+  `coreTeamFile: null` to use `write`/`maintain`/`admin` permission.
+- **Your automation account's own PRs** need acceptance unless the account
+  is in the core team file (or has write access when `coreTeamFile` is
+  `null`) or in `prTriage.trustedBots`.
+- `trustedBots` entries must end in `[bot]`, match only bot accounts
+  (`app/<slug>` authors are read as `<slug>[bot]`), and still need triage
+  and a human core approval before `merge-queue`.
+- **A generic `needs-triage` label already in use?** Point
+  `acceptanceLabel` at a dedicated label: every PR carrying it gets an
+  acceptance draft and an external PR carrying it stays out of
+  `merge-queue` until a valid acceptance exists. A valid human core
+  acceptance satisfies the merge gate even if the marker is still on the
+  PR; the open-mercato workflow removes the marker on a valid acceptance.
+- The three gate labels can never be a protected label (`qa`, configured
+  `labels.pipeline`, `qaGateLabel`, `qaReadyLabel`, human verdict, batch,
+  approved-design or automerge labels); the config load stops before any
+  tracker access when one collides.
+- Under `--orchestrated` a gate miss returns `outcome=waiting-triage` or
   `outcome=waiting-acceptance`; `om-auto-merge-buddy` waits and revisits
-  (no `automerge-blocked`, no attempt), and re-checks acceptance at the
-  finish, so a removed `human-triage-accepted` on the same head stops the
-  merge.
-- Acceptors: any human core maintainer counts, including one who accepts
-  and then runs a review in their own session. Bots and `trustedBots`
-  never count. `trustedBots` entries must end in `[bot]` and match only
-  bot accounts.
+  (no `automerge-blocked`, no attempt) and re-checks acceptance before it
+  merges, so a removed acceptance label on the same head stops the merge.
+
+**Label rename with a bridge.** `human-triage-accepted` replaces
+`accepted`. For this release cycle both count, with the same human and
+core provenance checks, in the review gate and in `om-review-pr`'s merge
+gate. **Release 1.4.0 removes the legacy `accepted` label**: relabel open
+accepted PRs with `human-triage-accepted` before upgrading to it.
 
 ## 2026-11-26: PR routing with `om-triage-pr` and `om-review-pr`
 

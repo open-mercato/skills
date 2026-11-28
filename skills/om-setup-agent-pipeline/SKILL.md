@@ -37,7 +37,7 @@ Configure `.ai/agentic.config.json` when missing or when the pipeline changes.
   "qaReadyLabel": null,
   "humanQaPolicy": {},
   "qaBatch": {},
-  "prTriage": { "ciScopeFile": null, "areaLabelPrefix": "ci-area:", "acceptanceLabel": "needs-triage", "acceptedLabel": "human-triage-accepted", "triagedLabel": "triaged", "coreTeamFile": ".github/core-team.json", "trustedBots": [] },
+  "prTriage": { "ciScopeFile": null, "areaLabelPrefix": "ci-area:", "acceptanceLabel": null },
   "ci": { "maxWaitMinutes": 40 },
   "autofix": { "label": "cez-autofix", "eligibility": { "lookbackDays": 30, "analyzeLimit": 100, "limit": 20, "excludeLabels": ["blocked", "do-not-fix"] } },
   "automerge": { "label": "automerge", "mode": "prepare-and-merge", "requireIndependentReview": false, "defaultToHumanQa": false, "humanOnlyLabels": [], "humanOnlyAuthors": [], "complexQa": "always", "windowMinutes": 120, "maxAttempts": 3 },

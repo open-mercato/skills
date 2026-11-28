@@ -63,6 +63,13 @@ CI-Triage-Head: <full head sha>
   `CI-Triage-Head:`, under the same condition; removed when that line is
   omitted. It is not listed as a routing label line; the run report's
   Changes column shows `+triaged` / `-triaged` (the configured name).
+  Compute the change with this filter (`PR_LABELS` is the live label array,
+  `COMPLETE` is `true` only when the comment with `CI-Triage-Head:` was
+  written):
+
+  ```bash
+  TRIAGED_LABEL_CHANGE=$(jq -cn --argjson t "$PR_TRIAGE" --argjson labels "$PR_LABELS" --argjson complete "$COMPLETE" 'if $t.triagedLabel == null then {add: [], remove: []} elif $complete then {add: [if ($labels | index([$t.triagedLabel])) then empty else $t.triagedLabel end], remove: []} else {add: [], remove: [if ($labels | index([$t.triagedLabel])) then $t.triagedLabel else empty end]} end')   # triaged label change
+  ```
 
 ## Run report
 

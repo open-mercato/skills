@@ -99,14 +99,19 @@ belongs to `om-review-pr`.
    `prTriage.ciScopeFile` loaded from `origin/$PR_BASE` and parsed cleanly,
    and `apply_label` did not skip or fail any label. Otherwise omit
    `CI-Triage-Head:` and explain why triage is incomplete in **Notes**.
-   **Triaged label, same condition:** only after the comment carrying
+   **Triaged label, same condition** (only when `prTriage.triagedLabel` is
+   set — the opt-in review gate; with it `null` this skill never adds or
+   removes one): only after the comment carrying
    `CI-Triage-Head: <head sha>` was written successfully, add
    `prTriage.triagedLabel` through the guards (if that write fails, report
    triage as incomplete). When triage is incomplete — no head marker, the
    comment write failed, or the head moved past the retries — do not add it,
    and remove it when the PR already carries it, so a stale label never
    stands in for current-head triage (with `LABELS_ENABLED=false` no label
-   changes; the missing head marker already fails the gate). Template:
+   changes; the missing head marker already fails the gate). The change is
+   computed by the `TRIAGED_LABEL_CHANGE` filter, which can only ever touch
+   `triagedLabel` (the loader rejects any protected label as its value), so
+   a human hold such as `qa` always survives. Template:
    `references/report-templates.md`.
 
 8. **Report.** One row per PR: number, category, priority, risk, QA lane, CI

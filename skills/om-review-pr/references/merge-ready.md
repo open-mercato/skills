@@ -51,7 +51,8 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
 
 1. **CI is green** on the head (above), and **no CI or QA routing label was
    raised in this run**. Count every step 6 (review) raise; step 2 is a
-   read-only gate and raises nothing, and labels triage added earlier on this
+   read-only gate and raises nothing (with `reviewGate: false`, its legacy
+   entry delegates to triage: count those raises too), and labels triage added earlier on this
    head are covered by the routing evidence above. When step 6 raised any CI level label, area label,
    risk label that implies a higher CI level, or blocking QA label, re-read
    labels and leave `merge-queue` off (keep `review`): CI from step 5 ran
@@ -59,7 +60,8 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    newly added human QA gate must receive `qa-approved`) before `merge-queue`
    can be set.
 2. **Current-head trusted triage**: the step-2 triage signal still holds on
-   the live labels — the PR carries `prTriage.triagedLabel`, and a comment
+   the live labels — with `reviewGate: true` the PR carries
+   `prTriage.triagedLabel` — and a comment
    authored by a trusted identity (the current user, the automation
    identity, or a login in `humanQaPolicy.trustedTriageAuthors`) carries
    `CI-Triage-Head: <current head sha>`.
@@ -104,8 +106,12 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    core maintainer — not a bot account and not a `prTriage.trustedBots`
    login (verified from the label's timeline event; fail closed when
    unverifiable) — together with the human current-head approval in gate 3.
-   Never count an `acceptedLabel` added by a bot or a trusted bot toward
-   `merge-queue`, nor the legacy `accepted` label. `prTriage.acceptanceLabel`
+   Evaluate it with the Decision filter in `references/review-gate.md`
+   (`mergeAcceptance`), with or without the review gate. During the bridge
+   release the legacy `accepted` label counts like `acceptedLabel`, with the
+   same checks (removed in 1.4.0).
+   Never count an `acceptedLabel` (or legacy `accepted`) added by a bot or a
+   trusted bot toward `merge-queue`. `prTriage.acceptanceLabel`
    (the workflow's "waiting for a maintainer" marker) blocks this gate only
    while no valid acceptance exists: a valid human core acceptance satisfies
    it even when the marker is still on the PR (a project's acceptance

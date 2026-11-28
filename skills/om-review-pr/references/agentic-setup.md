@@ -59,24 +59,39 @@ QA_GATE=$(jq -r 'if has("qaGate") then .qaGate else true end | if type == "boole
 QA_BATCH_BRANCH_PREFIX=$(jq -r '.qaBatch.branchPrefix // "stabilize/"' "$CONFIG")
 REVIEW_CHECKLIST=$(jq -r '.reviewChecklist // empty' "$CONFIG")
 PR_TRIAGE=$(jq -ce '
+  . as $cfg |
+  ([ "qa","qa-approved","qa-failed","qa-self-verified","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","ci-monitoring","claim-reset","needs-qa","skip-qa","automerge","automerge-now","automerge-force","automerge-blocked" ]
+    + [$cfg.labels.pipeline? | arrays | .[] | strings]
+    + [$cfg.qaGateLabel? | strings] + [$cfg.qaReadyLabel? | strings]
+    + [$cfg.automerge.label? | strings]
+    + [$cfg.humanQaPolicy.humanVerdictLabels? | arrays | .[] | strings]
+    + [$cfg.humanQaPolicy.batchCheckLabel? | strings]
+    + [$cfg.humanQaPolicy.approvedDesign.label? | strings]) as $protected |
   def label_ok: type=="string" and test("\\A[A-Za-z0-9._:/-]+\\z")
-    and (. as $a | ["qa-approved","qa-failed","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","needs-qa","skip-qa"] | index($a) == null);
+    and (startswith("automerge-signal-") | not)
+    and (. as $a | $protected | index($a) == null);
   def path_ok: type=="string" and test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z")
     and (test("(^|/)[.][.](/|$)")|not);
   (if has("prTriage") then .prTriage else {} end) as $t |
   if ($t | type) != "object" then error("Invalid prTriage") else
+    (if ($t | has("reviewGate")) then $t.reviewGate
+     else (["acceptedLabel","triagedLabel","coreTeamFile","trustedBots"] | any(.[]; . as $k | $t | has($k))) end) as $gate |
     {ciScopeFile:(if ($t | has("ciScopeFile")) then $t.ciScopeFile else null end),
      areaLabelPrefix:(if ($t | has("areaLabelPrefix")) then $t.areaLabelPrefix else "ci-area:" end),
-     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else "needs-triage" end),
+     reviewGate:$gate,
+     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel elif $gate == true then "needs-triage" else null end),
      acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
-     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel else "triaged" end),
-     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile else ".github/core-team.json" end),
+     legacyAcceptedLabel:"accepted",
+     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel elif $gate == true then "triaged" else null end),
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile elif $gate == true then ".github/core-team.json" else null end),
      trustedBots:(if ($t | has("trustedBots")) then $t.trustedBots else [] end)}
   end
-  | if (.ciScopeFile==null or (.ciScopeFile|path_ok))
+  | if (.reviewGate|type)=="boolean"
+     and (.ciScopeFile==null or (.ciScopeFile|path_ok))
      and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
-     and (.acceptanceLabel==null or (.acceptanceLabel|label_ok))
-     and (.acceptedLabel|label_ok) and (.triagedLabel|label_ok)
+     and (.acceptanceLabel==null or ((.acceptanceLabel|label_ok) and .acceptanceLabel != "accepted"))
+     and (.acceptedLabel|label_ok)
+     and ((.triagedLabel==null and (.reviewGate|not)) or ((.triagedLabel|label_ok) and .triagedLabel != "accepted"))
      and (.coreTeamFile==null or (.coreTeamFile|path_ok))
      and (.trustedBots|type)=="array"
      and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*\\[bot\\]\\z"))

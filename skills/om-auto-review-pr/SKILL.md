@@ -28,7 +28,7 @@ This skill consumes a `{prNumber}` (the `PR:` reference line a PR-producing skil
 
 0. **Agentic setup** — load config and the tracker descriptor per `references/agentic-setup.md`. Use the PR’s own base for diffs and conflict resolution. See `references/ci-approval.md` for the optional held-CI release.
 
-0a. **Review gate, before any claim** (not under `--triage-only`): without current-head triage, run `om-triage-pr` and re-check. A PR still missing triage or, if external, a human core maintainer's acceptance is skipped unclaimed (no `in-progress`, review or label) with a next action; orchestrated: `waiting-triage`/`waiting-acceptance` (`references/review-gate.md`).
+0a. **Review gate, before any claim** (opt-in `prTriage.reviewGate`; not under `--triage-only`): without current-head triage, run `om-triage-pr` and re-check. A PR still missing triage or, if external, a human core maintainer's acceptance is skipped unclaimed (no `in-progress`, review or label) with a next action; orchestrated: `waiting-triage`/`waiting-acceptance` (`references/review-gate.md`).
 
 1. **Claim the PR.** Follow `references/claim-pr.md` before review work, including UI resets, run-id election, secondary-label verification and inherited ownership. Register owned-release cleanup; orchestrated runs use the driver's verified claim.
 
@@ -68,7 +68,7 @@ This skill consumes a `{prNumber}` (the `PR:` reference line a PR-producing skil
 
 13. **Bounded CI follow-up** (`references/ci-followup.md`). Only now — verdict submitted, labels applied, comments posted, lock released — look at CI, for at most `CI_MAX_WAIT_MINUTES` (`ci.maxWaitMinutes`, default 40; `0` skips it). **Settled in budget:** post the idempotent `` 🤖 `om-auto-review-pr` — CI result `` comment and correct the pipeline label when the outcome changes the verdict. **Budget exhausted:** stop waiting rather than hang for hours — run `validation.commands` locally as this run's evidence and post it with the still-pending checks and an explicit "no further follow-up will come from this agent". Either way remove `ci-monitoring`; bailing out is **not** permission to merge without CI.
 
-14. **Report back.** Build the concise final report from `references/report-templates.md`: verdict and reason, material changes, validation/CI limits, review link, and next action. Keep findings in the review rather than repeating them or the label set. Describe any blocker needing human judgment concretely and ask for guidance. End with the chaining reference lines: `PR: #<number> (link: <url>)`, plus `Issue: #<number> (link: <url>)` when the run has a subject issue.
+14. **Report back.** Build the concise final report from `references/report-templates.md`: verdict and reason, material changes, validation/CI limits, review link, and next action. Keep findings in the review, not repeated. Describe any blocker needing human judgment concretely and ask for guidance. End with the chaining reference lines: `PR: #<number> (link: <url>)`, plus `Issue: #<number> (link: <url>)` when the run has a subject issue.
 
 ## Rules
 

@@ -1,10 +1,11 @@
 # Unreleased
 
 ## ✨ Features
-- ✨ Gate PR review on current-head triage and, for external PRs, a human core maintainer's `human-triage-accepted` label: `om-review-pr` and `om-auto-review-pr` report an ungated PR as skipped and write nothing, and `om-auto-review-pr` runs `om-triage-pr` first when the head is untriaged and checks before it claims; under `--orchestrated` a miss returns `waiting-triage` / `waiting-acceptance`, which `om-auto-merge-buddy` treats as wait-and-revisit, and the buddy re-checks acceptance before merging. `om-triage-pr` adds the `triaged` label with a complete triage and removes it when incomplete. New `prTriage` keys `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`.
+- ✨ Add an opt-in review gate: with `prTriage.reviewGate` (or any of `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`) configured, `om-review-pr` and `om-auto-review-pr` start only on a triaged head and, for external authors, after a human core maintainer's `human-triage-accepted`. both run `om-triage-pr` first when the head is untriaged, and `om-auto-review-pr` checks before it claims; orchestrated misses return `waiting-triage` / `waiting-acceptance`, which `om-auto-merge-buddy` waits on and re-checks before merging. Unchanged version-1 configs keep the previous behavior.
+- ✨ Add the tracker operations **get-label-events** and **get-collaborator-permission** to the template and every shipped descriptor (GitHub, GitLab, Forgejo; Linear and Jira delegate).
 
-## 💥 Breaking changes
-- 💥 `human-triage-accepted` replaces the `accepted` label; core vs external authors come from `.github/core-team.json` on the base branch when set (repository permission only when `coreTeamFile` is `null`), and `prTriage.acceptanceLabel` defaults to `needs-triage`. Bots listed in the new `prTriage.trustedBots` count as core authors. See `UPGRADE_NOTES.md`.
+## 🛠️ Improvements
+- 🛠️ `human-triage-accepted` replaces `accepted` as the acceptance label; both count for one release cycle, and 1.4.0 removes `accepted`. New `prTriage` keys `reviewGate`, `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`; gate labels may not collide with any protected label.
 
 # 1.2.0 (2026-11-05)
 

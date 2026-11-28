@@ -7,7 +7,8 @@ description: Use when a PR needs a merge decision, e.g. 'is PR 123 ok to merge' 
 
 Review answers one question: **is this PR OK to merge?** Triage
 (`om-triage-pr`) has already decided how the PR travels: its labels choose
-the CI tests and the QA lane. Review starts only when the current head is
+the CI tests and the QA lane. With the opt-in review gate
+(`prTriage.reviewGate`), review starts only when the current head is
 triaged and, for an external author, a core maintainer has accepted the PR;
 otherwise it reports the PR as skipped and writes nothing.
 
@@ -32,9 +33,8 @@ wants findings fixed automatically, use `om-auto-review-pr` instead.
 
 Takes a PR number from a previous step's `PR:` line. Emits `PR: #<number>
 (link: <url>)` at the end of the report, including a skipped run. Companion
-skill: `om-triage-pr`, run before this skill (by a workflow or a person) to
-produce the current-head triage that step 2 requires; this skill never
-invokes it.
+skill: `om-triage-pr`, which step 2 runs when the head has no current
+triage (gate on and off); when it is missing, step 2 reports the gap.
 
 ## Workflow
 
@@ -48,11 +48,12 @@ invokes it.
    Tracker reads: **current-user**, **get-pr**, **get-pr-diff**,
    **get-pr-files**, **get-pr-checks**, **get-required-checks**,
    **list-runs**, **list-issue-comments**, **list-review-comments**,
-   **get-issue**, **get-lock** (plus collaborator-permission and
-   timeline-event reads when the descriptor provides them, and the
+   **get-issue**, **get-lock**, **get-label-events** and
+   **get-collaborator-permission** (fail closed on an older descriptor
+   without them), plus the
    `prTriage.coreTeamFile` read from the base branch; do not use
    `author_association` to classify core vs external authors, and fail
-   closed on external-PR acceptance when unavailable). Tracker writes, never
+   closed on external-PR acceptance when unavailable. Tracker writes, never
    under `--dry-run`: **review-pr**, **comment-pr**, **update-comment**, the
    label guards and `set_pipeline_label`.
 
@@ -71,7 +72,9 @@ invokes it.
    lock; `--force` permits only this read-only review and must be disclosed
    in its body. Record the head SHA: the verdict is for that SHA only.
 
-2. **Review gate.** Read-only, before any review work. Two signals on
+2. **Review gate** (opt-in: `PR_TRIAGE.reviewGate`; when `false`, run the
+   legacy triage-first entry in `references/review-gate.md` instead).
+   Read-only, before any review work. Two signals on
    the head SHA from step 1: **triaged** (the PR carries
    `prTriage.triagedLabel`, and an `om-triage-pr` comment by a trusted
    author — the current user, the automation identity, or a login in
@@ -79,8 +82,9 @@ invokes it.
    head) and, for an **external** author
    (core per `prTriage.coreTeamFile`, else repository permission; fail
    closed to external), **accepted** (`prTriage.acceptedLabel` applied by a
-   human core maintainer, verified in the timeline). When either is missing,
-   do not review: report the PR as skipped with the missing signal(s) and
+   human core maintainer, verified in the label history). Without
+   current-head triage, run `om-triage-pr` first and re-check. When either
+   signal is still missing, do not review: report the PR as skipped with the missing signal(s) and
    the exact next action (run `om-triage-pr`, or wait for a maintainer to
    add `prTriage.acceptedLabel`), write nothing else, and end with the `PR:`
    line. `--force` and `--dry-run` do not bypass it. Rules and report:
@@ -162,14 +166,14 @@ invokes it.
   `review` and say which gate.
 - Raise-only for routing labels; human decisions stand (the human QA label,
   the batch-check label and QA verdicts are never removed).
-- **No review before the gate.** A head without current triage, or an
+- **No review before the gate** (when `PR_TRIAGE.reviewGate` is on). A head without current triage, or an
   external PR without a human-applied `prTriage.acceptedLabel`, is skipped
-  with nothing written (step 2). Never add or remove `prTriage.triagedLabel`,
+  with nothing written beyond `om-triage-pr`'s own triage (step 2). Never add or remove `prTriage.triagedLabel`,
   `prTriage.acceptedLabel` or `prTriage.acceptanceLabel`.
 - External PRs (authors who are not core: not in `prTriage.coreTeamFile`, or
   without `write`, `maintain` or `admin` permission when it is unset) are
   never moved to `merge-queue` without both a human-applied
-  `prTriage.acceptedLabel` from a core maintainer and a human approving
+  `prTriage.acceptedLabel` (or, until 1.4.0, the legacy `accepted`) from a core maintainer and a human approving
   review on the current head: never count this
   skill's own approval or an `acceptedLabel` added by a bot or a
   `prTriage.trustedBots` account toward `merge-queue`. Trusted-bot authors

@@ -195,7 +195,7 @@ assert.doesNotMatch(merge, /5\. \*\*External PR acceptance\*\*: the PR must not 
 assert.match(merge, /never `author_association`/, 'merge-ready must forbid using author_association to classify core vs external authors')
 assert.doesNotMatch(merge, /require an `accepted` label/, 'merge-ready must not require the legacy accepted label')
 assert.equal((review.match(/\*\*get-pr-author-association\*\*/g) || []).length, 1, 'review names get-pr-author-association only as the gate-off fallback')
-assert.match(review, /with the gate off, the documented \*\*get-pr-author-association\*\*/, 'that one mention is the gate-off fallback')
+assert.match(review, /with the gate off, the documented owner-only \*\*get-pr-author-association\*\*/, 'that one mention is the gate-off fallback')
 assert.match(review, /never count this\s+skill's own approval or an `acceptedLabel` added by a bot or a\s+`prTriage\.trustedBots` account/, 'review Rules must forbid counting own approval or bot acceptedLabel for external PRs')
 assert.match(review, /`prTriage\.acceptedLabel` \(or, until 1\.4\.0, the legacy `accepted`\)/, 'review Rules bridge the legacy label')
 for (const gate of ['qa-failed', 'changes-requested', 'blocked', 'do-not-merge', 'the human QA label without `qa-approved`', 'acceptanceLabel', 'triagedLabel']) {
@@ -306,7 +306,7 @@ for (const [name, gate] of [['om-review-pr', reviewGate], ['om-auto-review-pr', 
   assert.match(gate, /Fail closed: when neither source gives an answer, the login is\s+\*\*external\*\*/, `${name} gate must fail closed to external`)
   assert.match(gate, /latest `labeled` event for it, from \*\*get-label-events\*\*/, `${name} gate must check who applied acceptedLabel`)
   const s2 = signal2(gate)
-  assert.match(s2, /with one rule; nothing else \(no `author_association`, no\s+`humanQaPolicy\.trustedTriageAuthors`, no current-user check\) decides it/, `${name} author classification must use only coreTeamFile, permission and trustedBots`)
+  assert.match(s2, /with one rule; nothing else \(no `author_association` beyond\s+the owner-only gate-off fallback in Decision, no\s+`humanQaPolicy\.trustedTriageAuthors`, no current-user check\) decides it/, `${name} author classification must use only coreTeamFile, permission and trustedBots`)
   assert.match(s2, /not a bot account \(a `\[bot\]`\s+or `app\/<slug>` login, `is_bot: true` or type `Bot`\) and not a\s+`PR_TRIAGE\.trustedBots` login/, `${name} gate must exclude only bots and trusted bots as acceptors`)
   assert.match(s2, /A core maintainer who accepts the PR and\s+then runs a review in their own session still counts/, `${name} gate must count a maintainer reviewing in their own session`)
   assert.doesNotMatch(s2, /not the current user/, `${name} gate must not exclude the current user as acceptor`)
@@ -463,17 +463,29 @@ assert.equal(d.mergeAcceptance, true, 'version-1 config: a write/maintain author
 d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', isBot: false }, core: { permissions: { matgren: null } } })
 assert.equal(d.mergeAcceptance, false, 'an unreadable permission is not core')
 // Gate off on an older descriptor (no get-collaborator-permission): author association fallback keeps core authors queueable
-d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', isBot: false }, core: { authorAssociation: 'member' } })
-assert.deepEqual([d.review, d.mergeAcceptance], [true, true], 'gate off + old descriptor: a member author is core via get-pr-author-association')
-for (const association of ['owner', 'collaborator']) assert.equal(decide(legacyV1, { core: { authorAssociation: association } }).mergeAcceptance, true)
-for (const association of ['contributor', 'first-time-contributor', 'none', null]) assert.equal(decide(legacyV1, { core: { authorAssociation: association } }).mergeAcceptance, false, `association ${association} is external`)
+// Gate off on an older descriptor (no get-collaborator-permission): only a repository owner counts as core
+d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', isBot: false }, core: { authorAssociation: 'owner' } })
+assert.deepEqual([d.review, d.mergeAcceptance, d.refreshDescriptor], [true, true, false], 'gate off + old descriptor: the repository owner is core via get-pr-author-association')
+for (const association of ['member', 'collaborator', 'outside-collaborator', 'contributor', 'first-time-contributor', 'none', null]) {
+  d = decide(legacyV1, { core: { authorAssociation: association } })
+  assert.deepEqual([d.mergeAcceptance, d.refreshDescriptor], [false, true], `association ${association} may lack write access: stays out of merge-queue and asks for a descriptor refresh`)
+}
 assert.equal(decide(legacyV1, { labels: ['accepted'], core: { authorAssociation: 'none' } }).mergeAcceptance, false, 'gate off + old descriptor: external acceptance stays unverifiable (no label history)')
-assert.equal(decide(legacyV1, { core: { permissions: { 'drive-by': null }, authorAssociation: 'member' } }).mergeAcceptance, false, 'a failed permission read on a current descriptor never falls back')
-assert.equal(decide(openMercatoConfig, { labels: ['triaged'], core: { authorAssociation: 'member' } }).review, false, 'gate on: no association fallback')
-assert.equal(decide({ prTriage: { reviewGate: true, coreTeamFile: null } }, { labels: ['triaged'], core: { authorAssociation: 'member' } }).review, false, 'gate on with permissions: no association fallback')
-assert.match(reviewGate, /\*\*Gate-off fallback for older descriptors:\*\*/, 'the fallback is documented in the gate')
-assert.match(review, /with the gate off, the documented \*\*get-pr-author-association\*\*\s+fallback/, 'om-review-pr names the fallback in its reads')
-assert.match(read('BACKWARD_COMPATIBILITY.md'), /degrades to the documented\s+\*\*get-pr-author-association\*\* author classification/, 'BACKWARD_COMPATIBILITY documents the graceful degradation')
+assert.deepEqual(['mergeAcceptance', 'refreshDescriptor'].map(k => decide(legacyV1, { core: { permissions: { 'drive-by': null }, authorAssociation: 'owner' } })[k]), [false, false], 'a failed permission read on a current descriptor never falls back')
+assert.equal(decide(legacyV1, { core: { permissions: { 'drive-by': 'write' } } }).refreshDescriptor, false, 'a current descriptor never asks for a refresh')
+for (const association of ['owner', 'member']) {
+  assert.equal(decide(openMercatoConfig, { labels: ['triaged'], core: { authorAssociation: association } }).review, false, `gate on: no association fallback (${association})`)
+  assert.equal(decide({ prTriage: { reviewGate: true, coreTeamFile: null } }, { labels: ['triaged'], core: { authorAssociation: association } }).review, false, `gate on with permissions: no association fallback (${association})`)
+}
+assert.match(decision, /\(\(\$in\.core\.authorAssociation \/\/ null\) == "owner"\)/, 'the fallback counts only owner')
+assert.doesNotMatch(decision, /"member"|"collaborator"/, 'the fallback never counts member or collaborator')
+assert.match(reviewGate, /\*\*Gate-off fallback for older descriptors:\*\*[\s\S]*?Only an `owner` author counts as\s+core/, 'the fallback is documented as owner-only')
+assert.match(reviewGate, /Never classify by `author_association` here[\s\S]*?The one exception is the owner-only\s+gate-off fallback/, 'Signal 2 names the owner-only exception instead of contradicting Decision')
+assert.doesNotMatch(reviewGate, /an `owner`, `member` or\s+`collaborator` author counts as core/, 'no stale member/collaborator wording')
+assert.match(review, /with the gate off, the documented owner-only \*\*get-pr-author-association\*\*\s+fallback/, 'om-review-pr names the owner-only fallback in its reads')
+assert.match(merge, /its fallback counts only a repository `owner`[\s\S]*?refresh the\s+tracker descriptor/, 'merge-ready documents the owner-only fallback')
+assert.match(read('UPGRADE_NOTES.md'), /counts only a\s+repository `owner` \(from \*\*get-pr-author-association\*\*\) as core/, 'UPGRADE_NOTES documents the owner-only fallback')
+assert.match(read('BACKWARD_COMPATIBILITY.md'), /degrades to an owner-only\s+\*\*get-pr-author-association\*\* fallback/, 'BACKWARD_COMPATIBILITY documents the owner-only fallback')
 console.log('PASS: provider label history and permission reads feed the gate decision; old and opted-in configs through review entry')
 
 // Setup text states the real defaults: gate keys default to null unless the gate is on

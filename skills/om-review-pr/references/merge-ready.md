@@ -108,8 +108,11 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    unverifiable) — together with the human current-head approval in gate 3.
    Evaluate it with the Decision filter in `references/review-gate.md`
    (`mergeAcceptance`), with or without the review gate; with the gate off
-   on an older descriptor, its **get-pr-author-association** fallback keeps
-   core authors classified as before. During the bridge
+   on an older descriptor, its fallback counts only a repository `owner`
+   (from **get-pr-author-association**) as core. Everyone else stays in
+   `review` with "waiting for a maintainer's acceptance — refresh the
+   tracker descriptor" until the descriptor provides
+   **get-collaborator-permission**. During the bridge
    release the legacy `accepted` label counts like `acceptedLabel`, with the
    same checks (removed in 1.4.0).
    Never count an `acceptedLabel` (or legacy `accepted`) added by a bot or a

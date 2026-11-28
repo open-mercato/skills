@@ -37,9 +37,11 @@ config without them resolves `reviewGate: false`, and every consumer keeps
 its pre-gate behavior (no triage or acceptance gate before review, no
 triaged label, permission-based core classification). With the gate off, an
 older tracker descriptor that lacks **get-label-events** /
-**get-collaborator-permission** degrades to the documented
-**get-pr-author-association** author classification, so core authors keep
-reaching `merge-queue`; with the gate on, missing reads fail closed.
+**get-collaborator-permission** degrades to an owner-only
+**get-pr-author-association** fallback: a repository owner keeps reaching
+`merge-queue`, and every other author waits with a "refresh the tracker
+descriptor" message, because `member` and `collaborator` can lack write
+access. With the gate on, missing reads fail closed.
 
 ### 3. The tracker operations contract
 

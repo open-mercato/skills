@@ -31,12 +31,14 @@ const rejected = value => assert.notEqual(load(value).status, 0, `must reject ${
 const defaults = ok({})
 assert.deepEqual(defaults, {
   ciScopeFile: null, areaLabelPrefix: 'ci-area:', acceptanceLabel: 'needs-triage',
-  acceptedLabel: 'human-triage-accepted', triagedLabel: 'triaged', coreTeamFile: '.github/core-team.json'
+  acceptedLabel: 'human-triage-accepted', triagedLabel: 'triaged', coreTeamFile: '.github/core-team.json',
+  trustedBots: []
 })
 assert.deepEqual(ok({ prTriage: {} }), defaults)
 const full = {
   ciScopeFile: '.github/ci-scope.json', areaLabelPrefix: 'ci-area:', acceptanceLabel: 'waiting-for-maintainer',
-  acceptedLabel: 'maintainer-accepted', triagedLabel: 'triage:done', coreTeamFile: '.github/maintainers.json'
+  acceptedLabel: 'maintainer-accepted', triagedLabel: 'triage:done', coreTeamFile: '.github/maintainers.json',
+  trustedBots: ['open-mercato-maintenance[bot]', 'open-mercato-assistant[bot]', 'dependabot[bot]']
 }
 assert.deepEqual(ok({ prTriage: full }), full)
 assert.deepEqual(ok({ prTriage: { ciScopeFile: null } }), defaults)
@@ -59,7 +61,9 @@ for (const prTriage of [
   { triagedLabel: null }, { triagedLabel: '' }, { triagedLabel: 'tri;aged' }, { triagedLabel: 'review' }, { triagedLabel: 'in-progress' },
   { acceptedLabel: 'triaged' }, { triagedLabel: 'needs-triage' }, { acceptanceLabel: 'human-triage-accepted' },
   { coreTeamFile: '' }, { coreTeamFile: '/etc/team.json' }, { coreTeamFile: '../team.json' }, { coreTeamFile: 'a/../../b.json' },
-  { coreTeamFile: 'core team.json' }, { coreTeamFile: false }
+  { coreTeamFile: 'core team.json' }, { coreTeamFile: false },
+  { trustedBots: null }, { trustedBots: 'dependabot[bot]' }, { trustedBots: [''] }, { trustedBots: ['bad bot'] },
+  { trustedBots: ['x;rm'] }, { trustedBots: [5] }, { trustedBots: ['bot[bot]\n'] }
 ]) rejected({ prTriage })
 console.log('PASS: invalid prTriage values stop the run')
 
@@ -144,7 +148,7 @@ assert.match(merge, /legacy `accepted` label/, 'merge-ready must not count the l
 assert.match(merge, /verified from the\s+label's timeline event; fail closed when unverifiable/, 'merge-ready must verify acceptedLabel via timeline events and fail closed when unverifiable')
 assert.match(merge, /prTriage\.coreTeamFile`[\s\S]*?only source[\s\S]*?only when it is unset,\s+repository\s+permission/, 'merge-ready must use the core team file first and permission only when it is unset')
 assert.match(merge, /fail closed to external/, 'merge-ready must fail closed to external')
-assert.match(merge, /PRs authored by our bots[\s\S]*?count as\s+core/, 'merge-ready must exempt our bots as authors')
+assert.match(merge, /author in `prTriage\.trustedBots`\s+\(case-insensitive\) counts as core/, 'merge-ready must exempt trusted bots as authors')
 assert.match(merge, /never `author_association`/, 'merge-ready must forbid using author_association to classify core vs external authors')
 assert.doesNotMatch(merge, /require an `accepted` label/, 'merge-ready must not require the legacy accepted label')
 assert.doesNotMatch(review, /\*\*get-pr-author-association\*\*/, 'review must not use get-pr-author-association for core/external classification')
@@ -234,7 +238,9 @@ for (const [name, gate] of [['om-review-pr', reviewGate], ['om-auto-review-pr', 
   assert.match(gate, /latest `labeled` event for `acceptedLabel`/, `${name} gate must check who applied acceptedLabel`)
   assert.match(gate, /not a bot[\s\S]*?not the current user, not the automation identity/, `${name} gate must reject bot and automation acceptance`)
   assert.match(gate, /That actor is \*\*core\*\*/, `${name} gate must require a core labeler`)
-  assert.match(gate, /Our bots are exempt as authors\.\*\*[\s\S]*?trustedTriageAuthors[\s\S]*?counts as core for the author check[\s\S]*?never\s+counts as acceptance/, `${name} gate must exempt our bots as authors only`)
+  assert.match(gate, /Trusted bots are exempt as authors\.\*\*[\s\S]*?`PR_TRIAGE\.trustedBots` case-insensitively[\s\S]*?no\s+`acceptedLabel` is needed[\s\S]*?still needs the triaged signal, and a trusted bot never counts as a human\s+acceptor/, `${name} gate must exempt trusted bots as authors only`)
+  assert.match(gate, /not a\s+login in `humanQaPolicy\.trustedTriageAuthors` or `PR_TRIAGE\.trustedBots`/, `${name} gate must not count a trusted bot as acceptor`)
+  assert.doesNotMatch(gate, /Our bots are exempt/, `${name} gate must use trustedBots only`)
   assert.match(gate, /legacy `accepted` label never counts/, `${name} gate must not count the legacy accepted label`)
   assert.match(gate, /Next: run `om-triage-pr \{n\}`/, `${name} gate must name the triage next action`)
   assert.match(gate, /Next: waiting for a maintainer to add `\{acceptedLabel\}`/, `${name} gate must name the acceptance next action`)
@@ -243,3 +249,21 @@ for (const [name, gate] of [['om-review-pr', reviewGate], ['om-auto-review-pr', 
 }
 assert.match(read('skills/om-review-prs/SKILL.md'), /review gate[\s\S]*?count it as skipped/, 'the sweep must count gate failures as skipped')
 console.log('PASS: review waits for current-head triage and human core acceptance of external PRs')
+
+// Core team file parser: identical in both gates; plain array, `logins` (open-mercato's real shape) and `members`
+const coreParserOf = text => {
+  const match = text.match(/CORE_LOGINS=\$\(jq -ce '([^']+)'\)   # core team logins/)
+  assert.ok(match, 'review gate must carry the core team parser')
+  return match[1]
+}
+const coreParser = coreParserOf(reviewGate)
+assert.equal(coreParserOf(autoReviewGate), coreParser, 'both review gates must parse the core team file identically')
+const parseCore = value => spawnSync('jq', ['-ce', coreParser], { input: typeof value === 'string' ? value : JSON.stringify(value), encoding: 'utf8', timeout: 5000 })
+const coreOk = value => { const r = parseCore(value); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout) }
+assert.deepEqual(coreOk({ source: 'https://github.com/orgs/open-mercato/teams/core', updated: '2026-11-28', logins: ['matgren', 'PKarw'] }), ['matgren', 'pkarw'], 'the real open-mercato shape with logins must parse')
+assert.deepEqual(coreOk(['Alice', 'bob']), ['alice', 'bob'])
+assert.deepEqual(coreOk({ members: ['Alice', { login: 'Bob' }] }), ['alice', 'bob'])
+for (const bad of [{}, { logins: 'alice' }, { logins: [5] }, { members: [{ name: 'x' }] }, 'alice', 'not json']) {
+  assert.notEqual(parseCore(bad).status, 0, `core parser must reject ${JSON.stringify(bad)} (fail closed to external)`)
+}
+console.log('PASS: core team file parses as array, logins or members; trusted bots exempt authorship only')

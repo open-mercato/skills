@@ -40,7 +40,8 @@ open external PRs that were accepted with the old one.
 **Core vs external.** New key `prTriage.coreTeamFile` (default
 `.github/core-team.json`, read from the base branch): when set it is the
 only source, logins compared case-insensitively. It holds a JSON array of
-logins, or an object with a `members` array. A missing or unreadable file
+logins, or an object with a `logins` or `members` array (for example
+`{"source": "...", "updated": "...", "logins": ["alice"]}`). A missing or unreadable file
 makes every author external. Set `coreTeamFile: null` to keep the old rule
 (repository `write`/`maintain`/`admin` permission).
 
@@ -50,10 +51,11 @@ makes every author external. Set `coreTeamFile: null` to keep the old rule
   (or set your names in `prTriage`), then run `om-triage-pr --open` once so
   open PRs get the triaged label.
 - Add `.github/core-team.json` on the base branch, or set
-  `prTriage.coreTeamFile` to `null`. PRs authored by the automation
-  identity or a `humanQaPolicy.trustedTriageAuthors` login count as core
-  and need no acceptance (they still need current-head triage); list any
-  other bot account there to exempt it.
+  `prTriage.coreTeamFile` to `null`.
+- List bot accounts whose PRs need no acceptance in `prTriage.trustedBots`
+  (default `[]`, logins compared case-insensitively, e.g.
+  `["dependabot[bot]"]`). Their PRs still need current-head triage, and a
+  trusted bot never counts as a human acceptor.
 - `prTriage.acceptanceLabel` now defaults to `needs-triage` (was `null`);
   set it to `null` to keep the acceptance draft off.
 - `om-review-prs` sweeps and `om-auto-merge-buddy` visits report gated PRs

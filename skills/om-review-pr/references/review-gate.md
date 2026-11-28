@@ -33,9 +33,17 @@ actor below) with one rule:
   (`git show "origin/$PR_BASE:$CORE_TEAM_FILE"` after fetching the base),
   never from the PR head. It is the only source: the login is core when it
   matches an entry case-insensitively. Accepted shapes: a JSON array of
-  logins, or an object whose `members` array holds logins or objects with a
-  `login` string. A missing, unreadable or unparsable file, or any other
-  shape, means **external** — do not fall back to permission.
+  logins, or an object whose `logins` or `members` array holds logins or
+  objects with a `login` string (for example
+  `{"source": "...", "updated": "...", "logins": ["alice", "bob"]}`). Parse
+  it with:
+
+  ```bash
+  CORE_LOGINS=$(jq -ce 'if type == "array" then . elif type == "object" and (.logins | type) == "array" then .logins elif type == "object" and (.members | type) == "array" then .members else error("Invalid core team file") end | map(if type == "string" then . elif type == "object" and (.login | type) == "string" then .login else error("Invalid core team file") end) | map(ascii_downcase)')   # core team logins
+  ```
+
+  A missing, unreadable or unparsable file, or any other shape, means
+  **external** — do not fall back to permission.
 - `coreTeamFile` is `null`: core when the repository permission is `write`,
   `maintain` or `admin` (the descriptor's collaborator-permission read).
   Never use `author_association`: `COLLABORATOR` and `MEMBER` can hold only
@@ -43,12 +51,12 @@ actor below) with one rule:
 - Fail closed: when neither source gives an answer, the login is
   **external**.
 
-**Our bots are exempt as authors.** A PR authored by the current user,
-the automation identity, or a login in `humanQaPolicy.trustedTriageAuthors`
-(committed, operator-vouched config) counts as core for the author check,
-whatever the two sources say. The exemption covers authorship only: such a
-PR still needs current-head triage, and a label those logins add never
-counts as acceptance.
+**Trusted bots are exempt as authors.** An author whose login matches an
+entry of `PR_TRIAGE.trustedBots` case-insensitively (committed,
+operator-vouched config; default `[]`) counts as core for this gate: no
+`acceptedLabel` is needed. The exemption covers authorship only: the PR
+still needs the triaged signal, and a trusted bot never counts as a human
+acceptor.
 
 A core author needs no acceptance; signal 2 holds.
 
@@ -58,7 +66,7 @@ A core author needs no acceptance; signal 2 holds.
 2. The latest `labeled` event for `acceptedLabel` in the PR's issue
    timeline/events was made by a **human**: not a bot (a `[bot]` login or a
    Bot account), not the current user, not the automation identity, not a
-   login in `humanQaPolicy.trustedTriageAuthors`.
+   login in `humanQaPolicy.trustedTriageAuthors` or `PR_TRIAGE.trustedBots`.
 3. That actor is **core** by the rule above.
 
 An unreadable timeline, or a descriptor without the read, means not
@@ -74,7 +82,7 @@ report only:
 ⛔ Review skipped · PR #{n} · head {short sha}
 
 - 🏷️ Triage: {ok | missing — no `{triagedLabel}` label | missing — no trusted `CI-Triage-Head:` for this head}. Next: run `om-triage-pr {n}`.
-- ⚠️ Acceptance: {ok (core author) | ok (accepted by @{login}) | missing — external author @{login} ({why external}); {no `{acceptedLabel}` label | added by bot or automation @{login} | added by non-core @{login} | timeline unreadable}}. Next: waiting for a maintainer to add `{acceptedLabel}`.
+- ⚠️ Acceptance: {ok (core author) | ok (trusted bot @{login}) | ok (accepted by @{login}) | missing — external author @{login} ({why external}); {no `{acceptedLabel}` label | added by bot or automation @{login} | added by non-core @{login} | timeline unreadable}}. Next: waiting for a maintainer to add `{acceptedLabel}`.
 
 PR: #{n} (link: {url})
 ```

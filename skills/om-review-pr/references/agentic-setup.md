@@ -70,13 +70,16 @@ PR_TRIAGE=$(jq -ce '
      acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else "needs-triage" end),
      acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
      triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel else "triaged" end),
-     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile else ".github/core-team.json" end)}
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile else ".github/core-team.json" end),
+     trustedBots:(if ($t | has("trustedBots")) then $t.trustedBots else [] end)}
   end
   | if (.ciScopeFile==null or (.ciScopeFile|path_ok))
      and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
      and (.acceptanceLabel==null or (.acceptanceLabel|label_ok))
      and (.acceptedLabel|label_ok) and (.triagedLabel|label_ok)
      and (.coreTeamFile==null or (.coreTeamFile|path_ok))
+     and (.trustedBots|type)=="array"
+     and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*(\\[bot\\])?\\z"))
      and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
     then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
 QA_GATE_LABEL=$(jq -r 'if has("qaGateLabel") then .qaGateLabel else "needs-qa" end | if type == "string" and length > 0 then . else error("Invalid qaGateLabel") end' "$CONFIG")
@@ -132,7 +135,7 @@ identical.
   `references/review-gate.md`): `acceptanceLabel` (default `needs-triage`),
   `acceptedLabel` (default `human-triage-accepted`), `triagedLabel` (default
   `triaged`) and `coreTeamFile` (default `.github/core-team.json`; `null`
-  falls back to repository permission).
+  falls back to repository permission) and `trustedBots` (default `[]`).
 - The human QA label is `QA_GATE_LABEL` when it names a label other than
   `needs-qa`; with the default `needs-qa`, `needs-qa` itself is the QA gate.
   The batch-check label is `humanQaPolicy.batchCheckLabel` (null = none).

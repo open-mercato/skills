@@ -59,6 +59,10 @@ CI-Triage-Head: <full head sha>
   `CI-Triage-Head:` and explain the gap in **Notes**. A CI check that requires
   triage looks for this line in a comment by a trusted identity and compares
   the SHA with the PR head.
+- **Triaged label:** added after this comment is written with
+  `CI-Triage-Head:`, under the same condition; removed when that line is
+  omitted. It is not listed as a routing label line; the run report's
+  Changes column shows `+triaged` / `-triaged` (the configured name).
 
 ## Run report
 
@@ -67,7 +71,7 @@ CI-Triage-Head: <full head sha>
 
 | PR | Category | Priority | Risk | QA lane | CI | Changes |
 |----|----------|----------|------|---------|----|---------|
-| #123 | bug | medium | medium (raised from low) | auto | ci-targeted + ci-area:crm | +risk-medium, -risk-low, +ci-area:crm |
+| #123 | bug | medium | medium (raised from low) | auto | ci-targeted + ci-area:crm | +risk-medium, -risk-low, +ci-area:crm, +triaged |
 
 Skipped: #124 (draft), #125 (merged).
 ```

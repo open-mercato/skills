@@ -59,19 +59,25 @@ QA_GATE=$(jq -r 'if has("qaGate") then .qaGate else true end | if type == "boole
 QA_BATCH_BRANCH_PREFIX=$(jq -r '.qaBatch.branchPrefix // "stabilize/"' "$CONFIG")
 REVIEW_CHECKLIST=$(jq -r '.reviewChecklist // empty' "$CONFIG")
 PR_TRIAGE=$(jq -ce '
+  def label_ok: type=="string" and test("\\A[A-Za-z0-9._:/-]+\\z")
+    and (. as $a | ["qa-approved","qa-failed","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","needs-qa","skip-qa"] | index($a) == null);
+  def path_ok: type=="string" and test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z")
+    and (test("(^|/)[.][.](/|$)")|not);
   (if has("prTriage") then .prTriage else {} end) as $t |
   if ($t | type) != "object" then error("Invalid prTriage") else
     {ciScopeFile:(if ($t | has("ciScopeFile")) then $t.ciScopeFile else null end),
      areaLabelPrefix:(if ($t | has("areaLabelPrefix")) then $t.areaLabelPrefix else "ci-area:" end),
-     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else null end)}
+     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else "needs-triage" end),
+     acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
+     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel else "triaged" end),
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile else ".github/core-team.json" end)}
   end
-  | if (.ciScopeFile==null or ((.ciScopeFile|type)=="string"
-         and (.ciScopeFile|test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z"))
-         and (.ciScopeFile|test("(^|/)[.][.](/|$)")|not)))
+  | if (.ciScopeFile==null or (.ciScopeFile|path_ok))
      and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
-     and (.acceptanceLabel==null or ((.acceptanceLabel|type)=="string"
-          and (.acceptanceLabel|test("\\A[A-Za-z0-9._:/-]+\\z"))
-          and (.acceptanceLabel as $a | ["qa-approved","qa-failed","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","needs-qa","skip-qa"] | index($a) == null)))
+     and (.acceptanceLabel==null or (.acceptanceLabel|label_ok))
+     and (.acceptedLabel|label_ok) and (.triagedLabel|label_ok)
+     and (.coreTeamFile==null or (.coreTeamFile|path_ok))
+     and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
     then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
 QA_GATE_LABEL=$(jq -r 'if has("qaGateLabel") then .qaGateLabel else "needs-qa" end | if type == "string" and length > 0 then . else error("Invalid qaGateLabel") end' "$CONFIG")
 HUMAN_QA_POLICY=$(jq -ce '
@@ -122,6 +128,11 @@ identical.
 
 - Stop before any tracker read when `prTriage` or `humanQaPolicy` is
   invalid, naming the field.
+- `PR_TRIAGE` also names the review-gate signals (step 2,
+  `references/review-gate.md`): `acceptanceLabel` (default `needs-triage`),
+  `acceptedLabel` (default `human-triage-accepted`), `triagedLabel` (default
+  `triaged`) and `coreTeamFile` (default `.github/core-team.json`; `null`
+  falls back to repository permission).
 - The human QA label is `QA_GATE_LABEL` when it names a label other than
   `needs-qa`; with the default `needs-qa`, `needs-qa` itself is the QA gate.
   The batch-check label is `humanQaPolicy.batchCheckLabel` (null = none).

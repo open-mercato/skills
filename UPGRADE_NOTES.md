@@ -16,6 +16,47 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-11-28: Review waits for current-head triage and human acceptance
+
+**Breaking for review runs.** `om-review-pr` and `om-auto-review-pr` no
+longer start a review until two signals are on the PR; a PR missing one is
+reported as skipped, with the next action, and nothing is written (no
+review, comment, label or claim — `om-auto-review-pr` checks before it
+claims, so no `in-progress`).
+
+1. **Triaged:** the PR carries `prTriage.triagedLabel` (default `triaged`)
+   and a trusted `om-triage-pr` comment's `CI-Triage-Head:` equals the
+   current head. `om-triage-pr` adds the label with a complete triage and
+   removes it when triage is incomplete; your workflow should remove it on
+   every push. `om-review-pr` no longer runs `om-triage-pr` itself.
+2. **Accepted (external authors only):** `prTriage.acceptedLabel` (default
+   `human-triage-accepted`) was added by a human core maintainer, checked in
+   the timeline. A bot, the automation account or a skill never counts.
+
+**Label rename.** `human-triage-accepted` replaces the old `accepted`
+label, which no longer counts anywhere. Re-apply the new label by hand on
+open external PRs that were accepted with the old one.
+
+**Core vs external.** New key `prTriage.coreTeamFile` (default
+`.github/core-team.json`, read from the base branch): when set it is the
+only source, logins compared case-insensitively. It holds a JSON array of
+logins, or an object with a `members` array. A missing or unreadable file
+makes every author external. Set `coreTeamFile: null` to keep the old rule
+(repository `write`/`maintain`/`admin` permission).
+
+**What to do:**
+
+- Create the `triaged`, `human-triage-accepted` and `needs-triage` labels
+  (or set your names in `prTriage`), then run `om-triage-pr --open` once so
+  open PRs get the triaged label.
+- Add `.github/core-team.json` on the base branch, or set
+  `prTriage.coreTeamFile` to `null`. List the automation account there too
+  when its own PRs should pass the gate without acceptance.
+- `prTriage.acceptanceLabel` now defaults to `needs-triage` (was `null`);
+  set it to `null` to keep the acceptance draft off.
+- `om-review-prs` sweeps and `om-auto-merge-buddy` visits report gated PRs
+  as skipped / `outcome=blocked` until both signals are there.
+
 ## 2026-11-26: PR routing with `om-triage-pr` and `om-review-pr`
 
 Additive; existing skills and their labels are unchanged.

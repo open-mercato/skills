@@ -9,6 +9,7 @@ standalone runs never read it.
 ## Shared contract
 
 - **Precondition.** The PR must carry `in-progress`, which is the orchestrator's live claim. Without it, stop before any work and report `outcome=blocked reason="orchestrated without a held claim"`.
+- **Review gate still applies.** Step 0a (current-head triage, and acceptance for an external author) runs under the held claim too; a missing signal returns `outcome=blocked reason="review gate: <missing signals>"` without review, labels or comments (`references/review-gate.md`).
 - **Skip** — owned by the orchestrator:
   - the claim check, claim, take-over, completion and release comments;
   - every label mutation, including the label-rationale comment (pipeline, meta, QA, priority, risk, `in-progress`, `ci-monitoring`);

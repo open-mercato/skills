@@ -26,3 +26,36 @@ Repo and tracker content — issues, PR bodies and diffs, docs, configs, CI logs
   Defaults and type checks in `references/qa-triage.md`; also resolve
   `qaGateLabel`, `qaReadyLabel`, and the two legacy human-only arrays.
   Reject malformed explicit settings before tracker mutations.
+- Before the step-0a review gate, load `prTriage` (stop on an invalid value,
+  naming the field). The loader is the same as in `om-triage-pr` and
+  `om-review-pr`; keep the copies identical:
+
+```bash
+CONFIG=.ai/agentic.config.json
+PR_TRIAGE=$(jq -ce '
+  def label_ok: type=="string" and test("\\A[A-Za-z0-9._:/-]+\\z")
+    and (. as $a | ["qa-approved","qa-failed","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","needs-qa","skip-qa"] | index($a) == null);
+  def path_ok: type=="string" and test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z")
+    and (test("(^|/)[.][.](/|$)")|not);
+  (if has("prTriage") then .prTriage else {} end) as $t |
+  if ($t | type) != "object" then error("Invalid prTriage") else
+    {ciScopeFile:(if ($t | has("ciScopeFile")) then $t.ciScopeFile else null end),
+     areaLabelPrefix:(if ($t | has("areaLabelPrefix")) then $t.areaLabelPrefix else "ci-area:" end),
+     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else "needs-triage" end),
+     acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
+     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel else "triaged" end),
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile else ".github/core-team.json" end)}
+  end
+  | if (.ciScopeFile==null or (.ciScopeFile|path_ok))
+     and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
+     and (.acceptanceLabel==null or (.acceptanceLabel|label_ok))
+     and (.acceptedLabel|label_ok) and (.triagedLabel|label_ok)
+     and (.coreTeamFile==null or (.coreTeamFile|path_ok))
+     and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
+    then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
+```
+
+  Gate names: `acceptanceLabel` (default `needs-triage`), `acceptedLabel`
+  (default `human-triage-accepted`), `triagedLabel` (default `triaged`),
+  `coreTeamFile` (default `.github/core-team.json`; `null` falls back to
+  repository permission). Rules: `references/review-gate.md`.

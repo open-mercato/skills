@@ -19,21 +19,29 @@ const loaderOf = path => {
 
 const triageSetup = 'skills/om-triage-pr/references/agentic-setup.md'
 const reviewSetup = 'skills/om-review-pr/references/agentic-setup.md'
+const autoReviewSetup = 'skills/om-auto-review-pr/references/agentic-setup.md'
 const filter = loaderOf(triageSetup)
 assert.equal(loaderOf(reviewSetup), filter, 'om-triage-pr and om-review-pr must load prTriage identically')
+assert.equal(loaderOf(autoReviewSetup), filter, 'om-triage-pr and om-auto-review-pr must load prTriage identically')
 
 const load = value => spawnSync('jq', ['-ce', filter], { input: JSON.stringify(value), encoding: 'utf8', timeout: 5000 })
 const ok = value => { const result = load(value); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout) }
 const rejected = value => assert.notEqual(load(value).status, 0, `must reject ${JSON.stringify(value)}`)
 
 const defaults = ok({})
-assert.deepEqual(defaults, { ciScopeFile: null, areaLabelPrefix: 'ci-area:', acceptanceLabel: null })
+assert.deepEqual(defaults, {
+  ciScopeFile: null, areaLabelPrefix: 'ci-area:', acceptanceLabel: 'needs-triage',
+  acceptedLabel: 'human-triage-accepted', triagedLabel: 'triaged', coreTeamFile: '.github/core-team.json'
+})
 assert.deepEqual(ok({ prTriage: {} }), defaults)
-assert.deepEqual(
-  ok({ prTriage: { ciScopeFile: '.github/ci-scope.json', areaLabelPrefix: 'ci-area:', acceptanceLabel: 'needs-triage' } }),
-  { ciScopeFile: '.github/ci-scope.json', areaLabelPrefix: 'ci-area:', acceptanceLabel: 'needs-triage' }
-)
+const full = {
+  ciScopeFile: '.github/ci-scope.json', areaLabelPrefix: 'ci-area:', acceptanceLabel: 'waiting-for-maintainer',
+  acceptedLabel: 'maintainer-accepted', triagedLabel: 'triage:done', coreTeamFile: '.github/maintainers.json'
+}
+assert.deepEqual(ok({ prTriage: full }), full)
 assert.deepEqual(ok({ prTriage: { ciScopeFile: null } }), defaults)
+assert.deepEqual(ok({ prTriage: { coreTeamFile: null } }), { ...defaults, coreTeamFile: null }, 'coreTeamFile null falls back to permission')
+assert.deepEqual(ok({ prTriage: { acceptanceLabel: null } }), { ...defaults, acceptanceLabel: null }, 'acceptanceLabel null disables the draft')
 console.log('PASS: prTriage defaults and a full configuration load')
 
 for (const prTriage of [
@@ -46,7 +54,12 @@ for (const prTriage of [
   { acceptanceLabel: 'qa-approved' }, { acceptanceLabel: 'qa-failed' }, { acceptanceLabel: 'merge-queue' },
   { acceptanceLabel: 'review' }, { acceptanceLabel: 'changes-requested' }, { acceptanceLabel: 'blocked' },
   { acceptanceLabel: 'do-not-merge' }, { acceptanceLabel: 'in-progress' },
-  { acceptanceLabel: 'needs-qa' }, { acceptanceLabel: 'skip-qa' }
+  { acceptanceLabel: 'needs-qa' }, { acceptanceLabel: 'skip-qa' },
+  { acceptedLabel: null }, { acceptedLabel: '' }, { acceptedLabel: 'human accepted' }, { acceptedLabel: 'merge-queue' }, { acceptedLabel: 7 },
+  { triagedLabel: null }, { triagedLabel: '' }, { triagedLabel: 'tri;aged' }, { triagedLabel: 'review' }, { triagedLabel: 'in-progress' },
+  { acceptedLabel: 'triaged' }, { triagedLabel: 'needs-triage' }, { acceptanceLabel: 'human-triage-accepted' },
+  { coreTeamFile: '' }, { coreTeamFile: '/etc/team.json' }, { coreTeamFile: '../team.json' }, { coreTeamFile: 'a/../../b.json' },
+  { coreTeamFile: 'core team.json' }, { coreTeamFile: false }
 ]) rejected({ prTriage })
 console.log('PASS: invalid prTriage values stop the run')
 
@@ -59,6 +72,10 @@ const reviewTemplates = read('skills/om-review-pr/references/report-templates.md
 const reviewProcedure = read('skills/om-review-pr/references/review-procedure.md')
 const reviewCiLevel = read('skills/om-review-pr/references/ci-level.md')
 const merge = read('skills/om-review-pr/references/merge-ready.md')
+const reviewGate = read('skills/om-review-pr/references/review-gate.md')
+const autoReview = read('skills/om-auto-review-pr/SKILL.md')
+const autoReviewGate = read('skills/om-auto-review-pr/references/review-gate.md')
+const autoOrchestrated = read('skills/om-auto-review-pr/references/orchestrated-mode.md')
 
 // Self-contained standalone installs: no cross-skill references/ pointers
 for (const file of [...listMd('skills/om-triage-pr'), ...listMd('skills/om-review-pr')]) {
@@ -122,13 +139,17 @@ assert.match(merge, /no CI or QA routing label was\s+raised in this run/, 'merge
 assert.match(merge, /action_required/, 'merge-ready must treat action_required fork runs as non-green')
 assert.match(merge, /Current-head trusted triage/, 'merge-ready must require current-head trusted triage')
 assert.match(merge, /never\s+count `om-review-pr`'s own approval toward `merge-queue`/, 'merge-ready must not count om-review-pr own approval for external authors')
-assert.match(merge, /Never count an `accepted` label added by\s+a bot or this skill's account toward `merge-queue`/, 'merge-ready must require human accepted label for external authors')
-assert.match(merge, /verified from the label's\s+timeline event; fail closed when unverifiable/, 'merge-ready must verify accepted label via timeline events and fail closed when unverifiable')
-assert.match(merge, /write`,\s+`maintain`\s+or `admin` permission/, 'merge-ready must check write/maintain/admin permission for external authors')
+assert.match(merge, /Never count an `acceptedLabel`\s+added by a bot or this skill's account toward `merge-queue`/, 'merge-ready must require a human acceptedLabel for external authors')
+assert.match(merge, /legacy `accepted` label/, 'merge-ready must not count the legacy accepted label')
+assert.match(merge, /verified from the\s+label's timeline event; fail closed when unverifiable/, 'merge-ready must verify acceptedLabel via timeline events and fail closed when unverifiable')
+assert.match(merge, /prTriage\.coreTeamFile`[\s\S]*?only source[\s\S]*?only when it is unset,\s+repository\s+permission/, 'merge-ready must use the core team file first and permission only when it is unset')
+assert.match(merge, /fail closed to external/, 'merge-ready must fail closed to external')
 assert.match(merge, /never `author_association`/, 'merge-ready must forbid using author_association to classify core vs external authors')
+assert.doesNotMatch(merge, /require an `accepted` label/, 'merge-ready must not require the legacy accepted label')
 assert.doesNotMatch(review, /\*\*get-pr-author-association\*\*/, 'review must not use get-pr-author-association for core/external classification')
-assert.match(review, /never count this\s+skill's own approval or an `accepted` label added by a bot or this skill's\s+account/, 'review Rules must forbid counting own approval or bot accepted label for external PRs')
-for (const gate of ['qa-failed', 'changes-requested', 'blocked', 'do-not-merge', 'the human QA label without `qa-approved`', 'acceptanceLabel']) {
+assert.match(review, /never count this\s+skill's own approval or an `acceptedLabel` added by a bot or this skill's\s+account/, 'review Rules must forbid counting own approval or bot acceptedLabel for external PRs')
+assert.doesNotMatch(review, /human-applied `accepted`\s/, 'review Rules must not name the legacy accepted label')
+for (const gate of ['qa-failed', 'changes-requested', 'blocked', 'do-not-merge', 'the human QA label without `qa-approved`', 'acceptanceLabel', 'triagedLabel']) {
   assert.ok(merge.includes(gate), `merge gates must include ${gate}`)
 }
 
@@ -154,9 +175,8 @@ const setupSkill = read('skills/om-setup-agent-pipeline/SKILL.md')
 const schema = JSON.parse(setupSkill.match(/```json\n([\s\S]*?)\n```/)[1])
 assert.deepEqual(schema.prTriage, defaults, 'pipeline setup must publish the same prTriage defaults')
 
-// Triage itself can raise routing labels before code review sees the diff.
-assert.match(review, /before.*triage[\s\S]*after.*triage/i, 'review must compare labels around delegated triage')
-assert.match(merge, /step 2[\s\S]*step 6/, 'both triage and review raises must invalidate old CI evidence')
+// Review raises invalidate old CI evidence; step 2 is a read-only gate.
+assert.match(merge, /Count every step 6 \(review\) raise; step 2 is a\s+read-only gate/, 'review raises must invalidate old CI evidence; the gate raises nothing')
 assert.match(merge, /selected\s+CI level and areas/i, 'hosted CI evidence must cover the final routing labels')
 assert.match(merge, /404[\s\S]*all reported checks as required/, 'legacy descriptors must retain branch-protection 404 fallback')
 assert.match(merge, /QA head: <current-full-sha>/, 'QA approval must be pinned to the current head')
@@ -179,3 +199,45 @@ assert.match(merge, /no `qa-failed`, active `qa`[\s\S]*?`blocked`,\s+`do-not-mer
 assert.match(merge, /`do-not-merge`, `blocked`,\s+`qa-failed`, or an active `qa` label\), preserve it and skip\s+`set_pipeline_label`/, 'merge-ready must preserve hard pipeline holds and skip set_pipeline_label')
 assert.match(read(reviewSetup), /PIPELINE_LABELS=\$\(jq -r '\.labels\.pipeline \/\/ \[\] \| join\(" "\)' "\$CONFIG"\)/, 'review agentic-setup must load PIPELINE_LABELS for set_pipeline_label')
 console.log('PASS: auto base resolution, schema defaults, claims, routing CI, pipeline holds and current-head QA gates')
+
+// Triaged label: added only with a complete CI-Triage-Head comment, removed when incomplete
+assert.match(triage, /only after the comment carrying\s+`CI-Triage-Head: <head sha>` was written successfully, add\s+`prTriage\.triagedLabel`/, 'triage must add triagedLabel only after a complete head-marker comment')
+assert.match(triage, /do not add it,\s+and remove it when the PR already carries it/, 'triage must remove a stale triagedLabel when incomplete')
+assert.match(triage, /The only removals this skill\s+makes:[\s\S]*?`prTriage\.triagedLabel` when\s+triage of the current head is incomplete/, 'triagedLabel must be on the only-removals list')
+assert.match(triage, /Never add or remove\s+`prTriage\.acceptedLabel` or `prTriage\.acceptanceLabel`/, 'triage must never touch the acceptance labels')
+assert.match(triageTemplates, /Triaged label:\*\* added after this comment is written/, 'triage templates must document the triaged label')
+assert.match(triageAcceptance, /A workflow adds `prTriage\.acceptanceLabel`/, 'acceptance.md: a workflow marks the PR')
+assert.match(triageAcceptance, /adds `prTriage\.acceptedLabel`/, 'acceptance.md: the decision is acceptedLabel from a human')
+assert.match(triageAcceptance, /This step only drafts the answer/, 'acceptance.md: the skill only drafts')
+console.log('PASS: triage adds the triaged label only with a complete head marker and only drafts acceptance')
+
+// Review gate: current-head triage + external acceptance, before any review or claim
+assert.doesNotMatch(review, /run\s+`om-triage-pr` on this PR now/, 'review must not run om-triage-pr inline')
+assert.match(review, /2\. \*\*Review gate\.\*\*/, 'review step 2 must be the gate')
+assert.match(review, /do not review: report the PR as skipped with the missing signal\(s\) and\s+the exact next action/, 'review gate must report skipped with next action')
+assert.match(review, /write nothing else/, 'review gate must write nothing else on failure')
+assert.match(autoReview, /0a\. \*\*Review gate, before any claim\*\* \(not under `--triage-only`\)/, 'auto review gate must run before the claim and skip under --triage-only')
+assert.ok(autoReview.indexOf('0a. **Review gate') < autoReview.indexOf('1. **Claim the PR.**'), 'auto review gate must precede step 1 claim')
+assert.match(autoReview, /skipped unclaimed \(no `in-progress`, comment or label\)/, 'auto review gate failure must not claim')
+assert.match(autoReview, /`--triage-only` then jumps to 12, 14/, '--triage-only must keep working')
+assert.match(autoReviewGate, /Skipped entirely under `--triage-only`/, 'the gate must not run under --triage-only')
+assert.match(autoOrchestrated, /review gate: <missing signals>/, 'orchestrated runs must return blocked on gate failure')
+for (const [name, gate] of [['om-review-pr', reviewGate], ['om-auto-review-pr', autoReviewGate]]) {
+  assert.match(gate, /carries `triagedLabel`/, `${name} gate must require triagedLabel`)
+  assert.match(gate, /`CI-Triage-Head: <sha>` equal to the full `HEAD_SHA`/, `${name} gate must require current-head CI-Triage-Head`)
+  assert.match(gate, /trustedTriageAuthors/, `${name} gate must trust only trusted triage authors`)
+  assert.match(gate, /never from the PR head\. It is the only source: the login is core when it\s+matches an entry case-insensitively/, `${name} gate must read the core team file from the base, as the only source, case-insensitively`)
+  assert.match(gate, /do not fall back to permission/, `${name} gate must not fall back to permission when the file is set`)
+  assert.match(gate, /`coreTeamFile` is `null`: core when the repository permission is `write`,\s+`maintain` or `admin`/, `${name} gate must fall back to permission only when unset`)
+  assert.match(gate, /Fail closed: when neither source gives an answer, the login is\s+\*\*external\*\*/, `${name} gate must fail closed to external`)
+  assert.match(gate, /latest `labeled` event for `acceptedLabel`/, `${name} gate must check who applied acceptedLabel`)
+  assert.match(gate, /not a bot[\s\S]*?not the current user, not the automation identity/, `${name} gate must reject bot and automation acceptance`)
+  assert.match(gate, /That actor is \*\*core\*\*/, `${name} gate must require a core labeler`)
+  assert.match(gate, /legacy `accepted` label never counts/, `${name} gate must not count the legacy accepted label`)
+  assert.match(gate, /Next: run `om-triage-pr \{n\}`/, `${name} gate must name the triage next action`)
+  assert.match(gate, /Next: waiting for a maintainer to add `\{acceptedLabel\}`/, `${name} gate must name the acceptance next action`)
+  assert.match(gate, /never runs\s+`om-triage-pr` itself/, `${name} must not invoke om-triage-pr`)
+  assert.doesNotMatch(gate, /om-[a-z-]+\/references\//, `${name} gate must stay self-contained`)
+}
+assert.match(read('skills/om-review-prs/SKILL.md'), /review gate[\s\S]*?count it as skipped/, 'the sweep must count gate failures as skipped')
+console.log('PASS: review waits for current-head triage and human core acceptance of external PRs')

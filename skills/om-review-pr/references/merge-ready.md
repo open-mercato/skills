@@ -50,24 +50,25 @@ SHA moved, stop and do not set `merge-queue`.
 Move the PR to `merge-queue` only when all of these hold on the current head:
 
 1. **CI is green** on the head (above), and **no CI or QA routing label was
-   raised in this run**. Count both step 2 (delegated triage) and step 6
-   (review) raises. When either raised any CI level label, area label,
+   raised in this run**. Count every step 6 (review) raise; step 2 is a
+   read-only gate and raises nothing, and labels triage added earlier on this
+   head are covered by the routing evidence above. When step 6 raised any CI level label, area label,
    risk label that implies a higher CI level, or blocking QA label, re-read
    labels and leave `merge-queue` off (keep `review`): CI from step 5 ran
    under the old labels and must run and pass for the new level (and any
    newly added human QA gate must receive `qa-approved`) before `merge-queue`
    can be set.
-2. **Current-head trusted triage**: a comment authored by a trusted identity
-   (the current user, the automation identity, or a login in
-   `humanQaPolicy.trustedTriageAuthors`) carries
+2. **Current-head trusted triage**: the step-2 triage signal still holds on
+   the live labels — the PR carries `prTriage.triagedLabel`, and a comment
+   authored by a trusted identity (the current user, the automation
+   identity, or a login in `humanQaPolicy.trustedTriageAuthors`) carries
    `CI-Triage-Head: <current head sha>`.
 3. **An approving review on the head** from someone other than the author:
    this review, or another one bound to the same SHA (never set `merge-queue`
-   on the current user's own PR). For an external author (without `write`,
-   `maintain` or `admin` permission), this review must be a **human**
-   approving review on the current head from a user with `write`, `maintain`
-   or `admin` permission who is not a bot or an automation identity — never
-   count `om-review-pr`'s own approval toward `merge-queue`.
+   on the current user's own PR). For an external author (not core, gate
+   5), this review must be a **human** approving review on the current head
+   from a core user (gate 5's rule) who is not a bot or an automation
+   identity — never count `om-review-pr`'s own approval toward `merge-queue`.
 4. **No blocking label or state**: no `qa-failed`, active `qa` (manual QA in
    progress — never merge under an active tester), `changes-requested`,
    `blocked`, `do-not-merge`, or the human QA label without `qa-approved`
@@ -89,18 +90,21 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    never let self-QA answer a human-only gate. Missing evidence blocks the
    queue; do not remove a human verdict or manufacture a new one.
 5. **External PR acceptance**: the PR must not carry
-   `prTriage.acceptanceLabel`. Classify core vs external authors strictly by
-   repository permission (`write`, `maintain` or `admin` from the
-   collaborator permission API — never `author_association`, since
-   `COLLABORATOR` and `MEMBER` can hold only `read` or `triage`; fail closed
-   when permission cannot be read). For any author without `write`,
-   `maintain` or `admin` permission, require an `accepted` label added by a
-   **human** with `write`, `maintain` or `admin` permission who is not a bot
-   or the skill's account/automation identity (verified from the label's
-   timeline event; fail closed when unverifiable), together with the human
-   current-head approval in gate 3. Never count an `accepted` label added by
-   a bot or this skill's account toward `merge-queue`; keep `review` with
-   "waiting for a maintainer's acceptance and human approval".
+   `prTriage.acceptanceLabel`. Classify core vs external authors with the
+   core rule in `references/review-gate.md`: when `prTriage.coreTeamFile` is
+   set and readable from `origin/$PR_BASE`, it is the only source (logins
+   compared case-insensitively); only when it is unset, repository
+   permission (`write`, `maintain` or `admin` from the collaborator
+   permission API — never `author_association`, since `COLLABORATOR` and
+   `MEMBER` can hold only `read` or `triage`); fail closed to external when
+   neither can be determined. For an external author, require
+   `prTriage.acceptedLabel` added by a **human** core maintainer who is not
+   a bot or the skill's account/automation identity (verified from the
+   label's timeline event; fail closed when unverifiable), together with the
+   human current-head approval in gate 3. Never count an `acceptedLabel`
+   added by a bot or this skill's account toward `merge-queue`, nor the
+   legacy `accepted` label; keep `review` with "waiting for a maintainer's
+   acceptance and human approval".
 
 When the PR carries a hard pipeline hold (`do-not-merge`, `blocked`,
 `qa-failed`, or an active `qa` label), preserve it and skip

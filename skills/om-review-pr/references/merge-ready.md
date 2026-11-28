@@ -97,7 +97,9 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    permission (`write`, `maintain` or `admin` from the collaborator
    permission API — never `author_association`, since `COLLABORATOR` and
    `MEMBER` can hold only `read` or `triage`); fail closed to external when
-   neither can be determined. For an external author, require
+   neither can be determined; PRs authored by our bots (the current user,
+   the automation identity, `humanQaPolicy.trustedTriageAuthors`) count as
+   core. For an external author, require
    `prTriage.acceptedLabel` added by a **human** core maintainer who is not
    a bot or the skill's account/automation identity (verified from the
    label's timeline event; fail closed when unverifiable), together with the

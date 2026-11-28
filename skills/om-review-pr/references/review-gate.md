@@ -43,6 +43,13 @@ actor below) with one rule:
 - Fail closed: when neither source gives an answer, the login is
   **external**.
 
+**Our bots are exempt as authors.** A PR authored by the current user,
+the automation identity, or a login in `humanQaPolicy.trustedTriageAuthors`
+(committed, operator-vouched config) counts as core for the author check,
+whatever the two sources say. The exemption covers authorship only: such a
+PR still needs current-head triage, and a label those logins add never
+counts as acceptance.
+
 A core author needs no acceptance; signal 2 holds.
 
 **Accepted.** An external PR is accepted only when all hold:

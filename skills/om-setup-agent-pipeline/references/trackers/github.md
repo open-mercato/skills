@@ -580,6 +580,30 @@ gh api "repos/{owner}/{repo}/pulls/{prNumber}" --jq '{login: .user.login, associ
   else "none" end)}'
 ```
 
+#### get-label-events
+`{prNumber}`, `{label}` → the complete label history of that one label on the PR, every page read, as a JSON array sorted oldest first: `[{label, action: "labeled"|"unlabeled", actor: {login, isBot}, createdAt}]`. `isBot` is `true`/`false` when the host says, else `null`. An unreadable or partial history is an error (non-zero exit), never `[]`. Consumers (the review gate in `om-review-pr`, `om-auto-review-pr`, `om-auto-merge-buddy`) use it to verify who added an acceptance label; a descriptor without this operation makes them fail closed (no acceptance).
+```bash
+gh_get_label_events() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  case "$2" in ''|*[!A-Za-z0-9._:/-]*) return 1 ;; esac
+  label_pages=$(gh api --paginate --slurp "repos/$(tracker_repo)/issues/$1/events?per_page=100") || return 1
+  printf '%s' "$label_pages" | jq -ce --arg label "$2" 'if type == "array" and all(.[]; type == "array") then [.[][] | select((.event == "labeled" or .event == "unlabeled") and .label.name == $label) | {label: .label.name, action: .event, actor: {login: (.actor.login // ""), isBot: (if .actor.type == null then null else .actor.type == "Bot" end)}, createdAt: .created_at}] | sort_by(.createdAt) else error("unreadable label history") end'   # label-events normalizer
+}
+gh_get_label_events "{prNumber}" "{label}"
+```
+
+#### get-collaborator-permission
+`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`.
+```bash
+gh_get_collaborator_permission() {
+  case "$1" in ''|*[!A-Za-z0-9-]*) return 1 ;; esac
+  perm_json=$(gh api "repos/$(tracker_repo)/collaborators/$1/permission") || return 1
+  printf '%s' "$perm_json" | jq -ce --arg login "$1" '(.role_name // .permission) as $p | if ($p | type) != "string" then error("unreadable permission") else {login: $login, permission: ({"admin": "admin", "maintain": "maintain", "write": "write", "triage": "triage", "read": "read", "none": "none"}[$p] // error("unknown permission"))} end'   # permission normalizer
+}
+gh_get_collaborator_permission "{login}"
+```
+GitHub's `role_name` distinguishes `maintain` and `triage`; the legacy `permission` field folds them into `write` and `read`. Bot accounts (`*[bot]`) are not looked up: consumers rule them out before the permission check.
+
 #### checkout-pr
 `{prNumber}` → the PR's head available locally (needed for cross-repository fork PRs where the head branch cannot be fetched from `origin`).
 ```bash

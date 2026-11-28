@@ -53,7 +53,7 @@ PR_TRIAGE=$(jq -ce '
      and (.acceptedLabel|label_ok) and (.triagedLabel|label_ok)
      and (.coreTeamFile==null or (.coreTeamFile|path_ok))
      and (.trustedBots|type)=="array"
-     and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*(\\[bot\\])?\\z"))
+     and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*\\[bot\\]\\z"))
      and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
     then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
 ```

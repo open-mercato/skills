@@ -66,9 +66,11 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
 3. **An approving review on the head** from someone other than the author:
    this review, or another one bound to the same SHA (never set `merge-queue`
    on the current user's own PR). For an external author (not core, gate
-   5), this review must be a **human** approving review on the current head
-   from a core user (gate 5's rule) who is not a bot or an automation
-   identity — never count `om-review-pr`'s own approval toward `merge-queue`.
+   5) **and for a trusted-bot author** (`prTriage.trustedBots`: the
+   exemption covers authorship only), this review must be a **human**
+   approving review on the current head from a core user (gate 5's rule)
+   who is not a bot or an automation identity — never
+   count `om-review-pr`'s own approval toward `merge-queue`.
 4. **No blocking label or state**: no `qa-failed`, active `qa` (manual QA in
    progress — never merge under an active tester), `changes-requested`,
    `blocked`, `do-not-merge`, or the human QA label without `qa-approved`
@@ -89,8 +91,7 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    exception only with its current-head PASS and eligibility evidence;
    never let self-QA answer a human-only gate. Missing evidence blocks the
    queue; do not remove a human verdict or manufacture a new one.
-5. **External PR acceptance**: the PR must not carry
-   `prTriage.acceptanceLabel`. Classify core vs external authors with the
+5. **External PR acceptance**: classify core vs external authors with the
    core rule in `references/review-gate.md`: when `prTriage.coreTeamFile` is
    set and readable from `origin/$PR_BASE`, it is the only source (logins
    compared case-insensitively); only when it is unset, repository
@@ -98,13 +99,18 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    permission API — never `author_association`, since `COLLABORATOR` and
    `MEMBER` can hold only `read` or `triage`); fail closed to external when
    neither can be determined; an author in `prTriage.trustedBots`
-   (case-insensitive) counts as core. For an external author, require
-   `prTriage.acceptedLabel` added by a **human** core maintainer who is not
-   a bot, a trusted bot or the skill's account/automation identity (verified from the
-   label's timeline event; fail closed when unverifiable), together with the
-   human current-head approval in gate 3. Never count an `acceptedLabel`
-   added by a bot or this skill's account toward `merge-queue`, nor the
-   legacy `accepted` label; keep `review` with "waiting for a maintainer's
+   (case-insensitive, verified as a bot account) counts as core. For an
+   external author, require `prTriage.acceptedLabel` added by a **human**
+   core maintainer — not a bot account and not a `prTriage.trustedBots`
+   login (verified from the label's timeline event; fail closed when
+   unverifiable) — together with the human current-head approval in gate 3.
+   Never count an `acceptedLabel` added by a bot or a trusted bot toward
+   `merge-queue`, nor the legacy `accepted` label. `prTriage.acceptanceLabel`
+   (the workflow's "waiting for a maintainer" marker) blocks this gate only
+   while no valid acceptance exists: a valid human core acceptance satisfies
+   it even when the marker is still on the PR (a project's acceptance
+   workflow is expected to remove the marker on a valid acceptance; a leftover marker is reported,
+   not waited on). Otherwise keep `review` with "waiting for a maintainer's
    acceptance and human approval".
 
 When the PR carries a hard pipeline hold (`do-not-merge`, `blocked`,

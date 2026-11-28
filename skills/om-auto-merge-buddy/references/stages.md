@@ -10,7 +10,7 @@ skips its own claim, label, assignee, handoff, draft-promotion and CI-wait steps
 does its core work, and ends with one machine line:
 
 ```text
-RESULT: <skill> outcome=<pass|fail|pending|blocked> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
+RESULT: <skill> outcome=<pass|fail|pending|blocked|waiting-triage|waiting-acceptance> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
 ```
 
 - **Worker capacity takes precedence.** Follow `references/concurrency.md`: with parallel PR workers, run each stage inline inside its worker, never as a nested subagent.
@@ -35,6 +35,7 @@ Every stage run increments `attempts[signal]`. Reaching `MAX_ATTEMPTS` without t
 | `fail`, head unchanged | no progress is possible by retrying → end the visit `blocked` with the reason at once. For the two-label policy, continue when a concrete, distinct in-scope remedy remains, subject to the attempt cap. QA never pushes, so a QA `fail` follows stage 2's fix loop instead |
 | `pending` | the stage pushed and CI is running → re-check the earlier signals for the new head, then apply the local mirror and same-run loop for the two-label policy, or end an ordinary visit `waiting-ci` |
 | `blocked` | a blocker an agent cannot clear (missing credential, architectural decision, contract-breaking scope) → end the visit `blocked` at once |
+| `waiting-triage` / `waiting-acceptance` | the review gate is not met yet (`references/review-gate.md`) → wait and revisit: no attempt charged, no `automerge-blocked`, no parking. End the visit `waiting-human` with reason gate `review-gate` and code `waiting-triage` (the review stage already reran `om-triage-pr`, so the gap is its reported cause — labels off, a broken scope file, a failed label write: owner maintainer, `humanActionRequired: true`) or `waiting-acceptance` (owner maintainer, `humanActionRequired: true`, action: add `prTriage.acceptedLabel`); re-check when labels or the head change or at `nextCheckAt`. A missing triaged label after the buddy's own push is not a wait: the review stage reruns `om-triage-pr` itself |
 | `replacement=<n>` | follow the replacement (below), whatever the outcome |
 
 ## Stage 1 — code review (signal 1 missing)
@@ -122,7 +123,7 @@ all stage evidence if reconciliation moved the replacement head. If closure
 cannot be verified, record the specific blocker and keep the visit resumable on
 the same replacement.
 
-Apply `references/human-gates.md` using fresh labels, complete QA verdict history and the resolved item policy before either action. Reconcile any same-head policy change before finishing. Re-read **get-pr**, resolve the effective per-item mode/risk under `references/item-policy.md`, and revalidate every signal's source evidence immediately
+Apply `references/human-gates.md` using fresh labels, complete QA verdict history and the resolved item policy before either action. Re-check acceptance with `references/review-gate.md` (At the finish): a same-head removal of `prTriage.acceptedLabel` revokes it and ends `waiting-human` without merge or `automerge-blocked`. Reconcile any same-head policy change before finishing. Re-read **get-pr**, resolve the effective per-item mode/risk under `references/item-policy.md`, and revalidate every signal's source evidence immediately
 before acting, including same-head revocations (`references/signals.md` →
 Recheck evidence). For ordinary policy apply `references/qa-routing.md` again: an applicable missing required approval/gap returns to the automatic QA action (or verified human blocker), never merge/prepare. The target must still equal `base` in the record, the head
 must still equal the SHA in all three records, the PR must be open, queue-authorized and free of conflicts. For the two-label policy, recheck the confirmed PR notice and actual automation evidence under `references/automerge-now.md`. A changed target or revoked approval

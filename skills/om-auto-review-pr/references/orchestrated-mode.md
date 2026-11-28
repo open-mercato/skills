@@ -9,7 +9,7 @@ standalone runs never read it.
 ## Shared contract
 
 - **Precondition.** The PR must carry `in-progress`, which is the orchestrator's live claim. Without it, stop before any work and report `outcome=blocked reason="orchestrated without a held claim"`.
-- **Review gate still applies.** Step 0a (current-head triage, and acceptance for an external author) runs under the held claim too; a missing signal returns `outcome=blocked reason="review gate: <missing signals>"` without review, labels or comments (`references/review-gate.md`).
+- **Review gate still applies.** Step 0a (current-head triage, run through `om-triage-pr` when missing, and acceptance for an external author) runs under the held claim too. A miss is a wait, never `blocked`: return `outcome=waiting-triage` or `outcome=waiting-acceptance` with the missing signal as the reason, without review, review labels or handoff (`references/review-gate.md`).
 - **Skip** — owned by the orchestrator:
   - the claim check, claim, take-over, completion and release comments;
   - every label mutation, including the label-rationale comment (pipeline, meta, QA, priority, risk, `in-progress`, `ci-monitoring`);
@@ -23,10 +23,10 @@ standalone runs never read it.
 - **Report.** End the final report with exactly one line, followed by the usual `PR:` line (the replacement's when one was opened):
 
   ```text
-  RESULT: <skill> outcome=<pass|fail|pending|blocked> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
+  RESULT: <skill> outcome=<pass|fail|pending|blocked|waiting-triage|waiting-acceptance> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
   ```
 
-  `head` is the PR head SHA as this run leaves it. `pass` means the work this skill exists for succeeded on that head. `fail` means it ran and did not succeed, and `reason` names the top blocker. `pending` means this run pushed and CI must now run. `blocked` means an agent cannot clear the blocker: a missing credential, an architectural decision, a contract-breaking scope change, or an infra outage.
+  `head` is the PR head SHA as this run leaves it. `pass` means the work this skill exists for succeeded on that head. `fail` means it ran and did not succeed, and `reason` names the top blocker. `pending` means this run pushed and CI must now run. `waiting-triage` / `waiting-acceptance` mean the step-0a review gate is not met yet and nothing else was done. `blocked` means an agent cannot clear the blocker: a missing credential, an architectural decision, a contract-breaking scope change, or an infra outage.
 
 ## om-auto-review-pr specifics
 

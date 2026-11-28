@@ -1,7 +1,7 @@
 # Unreleased
 
 ## ✨ Features
-- ✨ Gate PR review on current-head triage and, for external PRs, a human core maintainer's `human-triage-accepted` label: `om-review-pr` and `om-auto-review-pr` report an ungated PR as skipped and write nothing, and `om-auto-review-pr` checks before it claims. `om-triage-pr` adds the `triaged` label with a complete triage and removes it when incomplete. New `prTriage` keys `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`.
+- ✨ Gate PR review on current-head triage and, for external PRs, a human core maintainer's `human-triage-accepted` label: `om-review-pr` and `om-auto-review-pr` report an ungated PR as skipped and write nothing, and `om-auto-review-pr` runs `om-triage-pr` first when the head is untriaged and checks before it claims; under `--orchestrated` a miss returns `waiting-triage` / `waiting-acceptance`, which `om-auto-merge-buddy` treats as wait-and-revisit, and the buddy re-checks acceptance before merging. `om-triage-pr` adds the `triaged` label with a complete triage and removes it when incomplete. New `prTriage` keys `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`.
 
 ## 💥 Breaking changes
 - 💥 `human-triage-accepted` replaces the `accepted` label; core vs external authors come from `.github/core-team.json` on the base branch when set (repository permission only when `coreTeamFile` is `null`), and `prTriage.acceptanceLabel` defaults to `needs-triage`. Bots listed in the new `prTriage.trustedBots` count as core authors. See `UPGRADE_NOTES.md`.

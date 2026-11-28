@@ -56,10 +56,32 @@ makes every author external. Set `coreTeamFile: null` to keep the old rule
   (default `[]`, logins compared case-insensitively, e.g.
   `["dependabot[bot]"]`). Their PRs still need current-head triage, and a
   trusted bot never counts as a human acceptor.
+- **Your automation account's own PRs.** Its PRs need acceptance unless
+  the account is listed in `.github/core-team.json` (or has write access
+  when `coreTeamFile` is `null`) or in `prTriage.trustedBots`. Without that,
+  every PR the pipeline opens waits for a maintainer.
 - `prTriage.acceptanceLabel` now defaults to `needs-triage` (was `null`);
-  set it to `null` to keep the acceptance draft off.
-- `om-review-prs` sweeps and `om-auto-merge-buddy` visits report gated PRs
-  as skipped / `outcome=blocked` until both signals are there.
+  set it to `null` to keep the acceptance draft off. **If your repository
+  already uses a generic `needs-triage` label** (for example for issues or
+  unsorted PRs), point `acceptanceLabel` at a dedicated label instead: every
+  PR carrying it gets an acceptance draft, and an external PR carrying it
+  stays out of `merge-queue` until a valid human core acceptance exists. A
+  valid acceptance satisfies the merge gate even if the marker is still on
+  the PR; the open-mercato workflow removes the marker on a valid
+  acceptance.
+- `om-auto-review-pr` runs `om-triage-pr` itself when the current head is
+  not triaged, then re-checks, so chained runs (including after the
+  buddy's own pushes) do not dead-end; `om-review-pr` still only checks.
+- `om-review-prs` sweeps report gated PRs as skipped. Under
+  `--orchestrated` the review returns `outcome=waiting-triage` or
+  `outcome=waiting-acceptance`; `om-auto-merge-buddy` waits and revisits
+  (no `automerge-blocked`, no attempt), and re-checks acceptance at the
+  finish, so a removed `human-triage-accepted` on the same head stops the
+  merge.
+- Acceptors: any human core maintainer counts, including one who accepts
+  and then runs a review in their own session. Bots and `trustedBots`
+  never count. `trustedBots` entries must end in `[bot]` and match only
+  bot accounts.
 
 ## 2026-11-26: PR routing with `om-triage-pr` and `om-review-pr`
 

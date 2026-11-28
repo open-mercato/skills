@@ -171,8 +171,9 @@ invokes it.
   never moved to `merge-queue` without both a human-applied
   `prTriage.acceptedLabel` from a core maintainer and a human approving
   review on the current head: never count this
-  skill's own approval or an `acceptedLabel` added by a bot or this skill's
-  account toward `merge-queue`.
+  skill's own approval or an `acceptedLabel` added by a bot or a
+  `prTriage.trustedBots` account toward `merge-queue`. Trusted-bot authors
+  skip acceptance but still need that human core approval.
 - Shared rules: `references/rules.md`. They always apply.
 
 ## Security boundaries

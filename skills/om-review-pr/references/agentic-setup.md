@@ -147,10 +147,15 @@ identical.
 - Stop before any tracker read when `prTriage` or `humanQaPolicy` is
   invalid, naming the field.
 - `PR_TRIAGE` also names the review-gate signals (step 2,
-  `references/review-gate.md`): `acceptanceLabel` (default `needs-triage`),
-  `acceptedLabel` (default `human-triage-accepted`), `triagedLabel` (default
-  `triaged`) and `coreTeamFile` (default `.github/core-team.json`; `null`
-  falls back to repository permission) and `trustedBots` (default `[]`).
+  `references/review-gate.md`). `reviewGate` is `false` unless `prTriage` sets `reviewGate: true` or any of
+  `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`. With the
+  gate off (also when `prTriage` is absent) the defaults are
+  `acceptanceLabel: null`, `triagedLabel: null`, `coreTeamFile: null`
+  (repository permission), `acceptedLabel: "human-triage-accepted"`,
+  `legacyAcceptedLabel: "accepted"` and `trustedBots: []`. Only with the
+  gate on do `acceptanceLabel`, `triagedLabel` and `coreTeamFile` default to
+  `needs-triage`, `triaged` and `.github/core-team.json`. The gate labels
+  must differ from each other and from every protected label.
 - The human QA label is `QA_GATE_LABEL` when it names a label other than
   `needs-qa`; with the default `needs-qa`, `needs-qa` itself is the QA gate.
   The batch-check label is `humanQaPolicy.batchCheckLabel` (null = none).

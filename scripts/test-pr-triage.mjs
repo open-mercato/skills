@@ -194,7 +194,8 @@ assert.match(merge, /blocks this gate only\s+while no valid acceptance exists: a
 assert.doesNotMatch(merge, /5\. \*\*External PR acceptance\*\*: the PR must not carry/, 'gate 5 must not require the marker to be removed')
 assert.match(merge, /never `author_association`/, 'merge-ready must forbid using author_association to classify core vs external authors')
 assert.doesNotMatch(merge, /require an `accepted` label/, 'merge-ready must not require the legacy accepted label')
-assert.doesNotMatch(review, /\*\*get-pr-author-association\*\*/, 'review must not use get-pr-author-association for core/external classification')
+assert.equal((review.match(/\*\*get-pr-author-association\*\*/g) || []).length, 1, 'review names get-pr-author-association only as the gate-off fallback')
+assert.match(review, /with the gate off, the documented \*\*get-pr-author-association\*\*/, 'that one mention is the gate-off fallback')
 assert.match(review, /never count this\s+skill's own approval or an `acceptedLabel` added by a bot or a\s+`prTriage\.trustedBots` account/, 'review Rules must forbid counting own approval or bot acceptedLabel for external PRs')
 assert.match(review, /`prTriage\.acceptedLabel` \(or, until 1\.4\.0, the legacy `accepted`\)/, 'review Rules bridge the legacy label')
 for (const gate of ['qa-failed', 'changes-requested', 'blocked', 'do-not-merge', 'the human QA label without `qa-approved`', 'acceptanceLabel', 'triagedLabel']) {
@@ -268,7 +269,7 @@ assert.match(review, /write nothing else/, 'review gate must write nothing else 
 assert.match(autoReview, /0a\. \*\*Review gate, before any claim\*\* \(opt-in `prTriage\.reviewGate`; not under `--triage-only`\)/, 'auto review gate must run before the claim and skip under --triage-only')
 assert.ok(autoReview.indexOf('0a. **Review gate') < autoReview.indexOf('1. **Claim the PR.**'), 'auto review gate must precede step 1 claim')
 assert.match(autoReview, /skipped unclaimed \(no `in-progress`, review or label\)/, 'auto review gate failure must not claim')
-assert.match(autoReview, /without current-head triage, run `om-triage-pr` and re-check/, 'auto review must run om-triage-pr before giving up on triage')
+assert.match(autoReview, /run `om-triage-pr` on an untriaged head, then re-check/, 'auto review must run om-triage-pr before giving up on triage')
 assert.match(autoReview, /`--triage-only` then jumps to 12, 14/, '--triage-only must keep working')
 assert.match(autoReviewGate, /Skipped entirely under `--triage-only`/, 'the gate must not run under --triage-only')
 assert.match(autoOrchestrated, /outcome=<pass\|fail\|pending\|blocked\|waiting-triage\|waiting-acceptance>/, 'orchestrated grammar must carry the gate outcomes')
@@ -367,7 +368,15 @@ const jqRun = (filter, input, args = []) => {
 }
 const events = {
   github: label => jqRun(normalizerOf(descriptors.github, 'label-events normalizer'), fixture('github-issue-events.json'), ['--arg', 'label', label]),
-  gitlab: label => jqRun(normalizerOf(descriptors.gitlab, 'label-events normalizer'), fixture('gitlab-resource-label-events.json'), ['--arg', 'label', label]),
+  gitlab: label => {
+    // Simulate the descriptor's shell: pick users without a bot flag, look each up (GET /users/:id), then normalize
+    const idsFilter = descriptors.gitlab.match(/bot_ids=\$\(printf '%s' "\$label_raw" \| jq -r --arg label "\$2" '([^']+)'\)/)[1]
+    const userFilter = descriptors.gitlab.match(/gl_get "users\/\$uid" -c '([^']+)'\)/)[1]
+    const ids = spawnSync('jq', ['-r', '--arg', 'label', label, idsFilter], { input: fixture('gitlab-resource-label-events.json'), encoding: 'utf8', timeout: 5000 }).stdout.split('\n').filter(Boolean)
+    const users = { 3: '{"id": 3, "username": "project_42_bot_abc", "bot": true}', 7: fixture('gitlab-user-7.json'), 8: '{"id": 8, "username": "service_account_group_9_x1"}', 9: fixture('gitlab-user-9.json') }
+    const bots = Object.assign({}, ...ids.map(id => jqRun(userFilter, users[id]).value))
+    return jqRun(normalizerOf(descriptors.gitlab, 'label-events normalizer'), fixture('gitlab-resource-label-events.json'), ['--arg', 'label', label, '--argjson', 'bots', JSON.stringify(bots)])
+  },
   forgejo: label => jqRun(normalizerOf(descriptors.forgejo, 'label-events normalizer'), fixture('forgejo-timeline.json'), ['--arg', 'label', label])
 }
 for (const [name, read] of Object.entries(events)) {
@@ -379,7 +388,9 @@ for (const [name, read] of Object.entries(events)) {
   assert.equal(r.value.at(-1).actor.login.toLowerCase(), 'matgren', `${name}: the latest labeler is the core maintainer`)
 }
 assert.deepEqual(events.github('accepted').value, [{ label: 'accepted', action: 'labeled', actor: { login: 'open-mercato-maintenance[bot]', isBot: true }, createdAt: '2026-11-21T09:00:00Z' }])
-assert.equal(events.gitlab('human-triage-accepted').value[0].actor.isBot, true, 'gitlab project bot users are bots')
+assert.ok(!fixture('gitlab-resource-label-events.json').includes('"bot"'), 'the GitLab fixture mirrors real label events: no bot field')
+assert.deepEqual(events.gitlab('human-triage-accepted').value.map(e => e.actor.isBot), [true, false, false], 'gitlab: project bot by name, humans by GET /users/:id')
+assert.deepEqual(events.gitlab('accepted').value.filter(e => e.action === 'labeled').map(e => [e.actor.login, e.actor.isBot]), [['service_account_group_9_x1', true], ['ci-helper', true]], 'gitlab: service accounts by name, other bots by GET /users/:id')
 assert.notEqual(jqRun(normalizerOf(descriptors.github, 'label-events normalizer'), '{"message":"Not Found"}', ['--arg', 'label', 'x']).status, 0, 'github: an unreadable history must fail, not read as empty')
 const perms = {
   github: jqRun(normalizerOf(descriptors.github, 'permission normalizer'), fixture('github-permission-maintainer.json'), ['--arg', 'login', 'MatGren']).value,
@@ -387,6 +398,8 @@ const perms = {
   gitlab: jqRun(normalizerOf(descriptors.gitlab, 'permission normalizer'), fixture('gitlab-members-all.json'), ['--arg', 'login', 'matgren', '--argjson', 'uid', '7']).value,
   forgejo: jqRun(normalizerOf(descriptors.forgejo, 'permission normalizer'), fixture('forgejo-permission-owner.json'), ['--arg', 'login', 'matgren']).value
 }
+assert.deepEqual(jqRun(normalizerOf(descriptors.github, 'permission normalizer'), fixture('github-permission-custom-role.json'), ['--arg', 'login', 'MatGren']).value, { login: 'MatGren', permission: 'write' }, 'github: a custom repository role falls back to its base permission')
+assert.match(descriptors.forgejo, /answers only a repository admin or the user being asked about[\s\S]*?with `prTriage\.coreTeamFile: null` every author and labeler is treated as external/, 'forgejo: document the admin-token requirement')
 assert.deepEqual(perms, { github: { login: 'MatGren', permission: 'maintain' }, githubReader: { login: 'drive-by', permission: 'triage' }, gitlab: { login: 'matgren', permission: 'maintain' }, forgejo: { login: 'matgren', permission: 'admin' } })
 assert.notEqual(jqRun(normalizerOf(descriptors.github, 'permission normalizer'), '{"message":"Bad credentials"}', ['--arg', 'login', 'x']).status, 0, 'github: an unreadable permission must fail')
 
@@ -449,7 +462,32 @@ d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', 
 assert.equal(d.mergeAcceptance, true, 'version-1 config: a write/maintain author is core, as before')
 d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', isBot: false }, core: { permissions: { matgren: null } } })
 assert.equal(d.mergeAcceptance, false, 'an unreadable permission is not core')
+// Gate off on an older descriptor (no get-collaborator-permission): author association fallback keeps core authors queueable
+d = decide(legacyV1, { labels: [], triageHeads: [], author: { login: 'MatGren', isBot: false }, core: { authorAssociation: 'member' } })
+assert.deepEqual([d.review, d.mergeAcceptance], [true, true], 'gate off + old descriptor: a member author is core via get-pr-author-association')
+for (const association of ['owner', 'collaborator']) assert.equal(decide(legacyV1, { core: { authorAssociation: association } }).mergeAcceptance, true)
+for (const association of ['contributor', 'first-time-contributor', 'none', null]) assert.equal(decide(legacyV1, { core: { authorAssociation: association } }).mergeAcceptance, false, `association ${association} is external`)
+assert.equal(decide(legacyV1, { labels: ['accepted'], core: { authorAssociation: 'none' } }).mergeAcceptance, false, 'gate off + old descriptor: external acceptance stays unverifiable (no label history)')
+assert.equal(decide(legacyV1, { core: { permissions: { 'drive-by': null }, authorAssociation: 'member' } }).mergeAcceptance, false, 'a failed permission read on a current descriptor never falls back')
+assert.equal(decide(openMercatoConfig, { labels: ['triaged'], core: { authorAssociation: 'member' } }).review, false, 'gate on: no association fallback')
+assert.equal(decide({ prTriage: { reviewGate: true, coreTeamFile: null } }, { labels: ['triaged'], core: { authorAssociation: 'member' } }).review, false, 'gate on with permissions: no association fallback')
+assert.match(reviewGate, /\*\*Gate-off fallback for older descriptors:\*\*/, 'the fallback is documented in the gate')
+assert.match(review, /with the gate off, the documented \*\*get-pr-author-association\*\*\s+fallback/, 'om-review-pr names the fallback in its reads')
+assert.match(read('BACKWARD_COMPATIBILITY.md'), /degrades to the documented\s+\*\*get-pr-author-association\*\* author classification/, 'BACKWARD_COMPATIBILITY documents the graceful degradation')
 console.log('PASS: provider label history and permission reads feed the gate decision; old and opted-in configs through review entry')
+
+// Setup text states the real defaults: gate keys default to null unless the gate is on
+for (const path of [triageSetup, reviewSetup, autoReviewSetup]) {
+  const text = read(path)
+  assert.match(text, /With the\s+gate off \(also when `prTriage` is absent\) the defaults are\s+`acceptanceLabel: null`, `triagedLabel: null`, `coreTeamFile: null`/, `${path} must state the gate-off defaults`)
+  assert.match(text, /Only with the\s+gate on do `acceptanceLabel`, `triagedLabel` and `coreTeamFile` default to\s+`needs-triage`, `triaged` and `\.github\/core-team\.json`/, `${path} must scope the gate defaults`)
+}
+// Shared orchestrated grammar and restored om-auto-review-pr rules
+for (const path of ['skills/om-auto-qa-pr/references/orchestrated-mode.md', 'skills/om-auto-fix-pr/references/orchestrated-mode.md', 'skills/om-auto-review-pr/references/orchestrated-mode.md', 'skills/om-auto-merge-buddy/references/stages.md']) {
+  assert.match(read(path), /outcome=<pass\|fail\|pending\|blocked\|waiting-triage\|waiting-acceptance>/, `${path} must carry the shared RESULT grammar`)
+}
+assert.match(autoReview, /The label rules in this skill's \*\*Rules\*\* section are non-negotiable\./, 'om-auto-review-pr keeps its non-negotiable label rule')
+assert.match(autoReview, /reuse the current linked worktree when already inside one \(never nest\); the main worktree stays unchanged; clean up what this run created/, 'om-auto-review-pr keeps its worktree clean-up rule')
 
 // Triaged-label cleanup touches only the triaged label: a human hold such as `qa` survives incomplete triage
 const changeOf = text => { const m = text.match(/TRIAGED_LABEL_CHANGE=\$\(jq -cn [^']*'([^']+)'\)   # triaged label change/); assert.ok(m, 'missing TRIAGED_LABEL_CHANGE'); return m[1] }

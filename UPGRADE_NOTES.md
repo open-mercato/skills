@@ -23,7 +23,12 @@ against them — not against the copies shipped in this repo:
 `areaLabelPrefix`, `acceptanceLabel`) keeps today's behavior:
 `om-review-pr` runs `om-triage-pr` inline when triage is missing,
 `om-auto-review-pr` claims and reviews as before, `om-triage-pr` adds no
-new label, and the merge buddy finishes as before.
+new label, and the merge buddy finishes as before. This holds on an older
+`.ai/trackers/*.md` too: without **get-collaborator-permission**,
+`om-review-pr`'s merge gate classifies the author with
+**get-pr-author-association** (`owner`, `member`, `collaborator` = core),
+so core authors still reach `merge-queue`; an external PR still needs a
+verifiable acceptance (**get-label-events**), as before.
 
 **Opting in.** Set `prTriage.reviewGate: true`, or configure any of
 `acceptedLabel`, `triagedLabel`, `coreTeamFile` or `trustedBots` (an

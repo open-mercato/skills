@@ -107,7 +107,9 @@ Move the PR to `merge-queue` only when all of these hold on the current head:
    login (verified from the label's timeline event; fail closed when
    unverifiable) — together with the human current-head approval in gate 3.
    Evaluate it with the Decision filter in `references/review-gate.md`
-   (`mergeAcceptance`), with or without the review gate. During the bridge
+   (`mergeAcceptance`), with or without the review gate; with the gate off
+   on an older descriptor, its **get-pr-author-association** fallback keeps
+   core authors classified as before. During the bridge
    release the legacy `accepted` label counts like `acceptedLabel`, with the
    same checks (removed in 1.4.0).
    Never count an `acceptedLabel` (or legacy `accepted`) added by a bot or a

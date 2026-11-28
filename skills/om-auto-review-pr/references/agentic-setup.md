@@ -73,7 +73,12 @@ PR_TRIAGE=$(jq -ce '
     then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
 ```
 
-  Gate names: `acceptanceLabel` (default `needs-triage`), `acceptedLabel`
-  (default `human-triage-accepted`), `triagedLabel` (default `triaged`),
-  `coreTeamFile` (default `.github/core-team.json`; `null` falls back to
-  repository permission), `trustedBots` (default `[]`). Rules: `references/review-gate.md`.
+  Gate names: `reviewGate` is `false` unless `prTriage` sets `reviewGate: true` or any of
+  `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`. With the
+  gate off (also when `prTriage` is absent) the defaults are
+  `acceptanceLabel: null`, `triagedLabel: null`, `coreTeamFile: null`
+  (repository permission), `acceptedLabel: "human-triage-accepted"`,
+  `legacyAcceptedLabel: "accepted"` and `trustedBots: []`. Only with the
+  gate on do `acceptanceLabel`, `triagedLabel` and `coreTeamFile` default to
+  `needs-triage`, `triaged` and `.github/core-team.json`. The gate labels
+  must differ from each other and from every protected label. Rules: `references/review-gate.md`.

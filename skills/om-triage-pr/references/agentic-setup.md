@@ -140,11 +140,16 @@ HUMAN_ONLY_AUTHORS=$(jq -c 'if (.automerge // {} | has("humanOnlyAuthors")) then
 - Stop before any tracker read when `prTriage` or `humanQaPolicy` is
   invalid, naming the field.
 - Defaults when `prTriage` is absent: no CI scope file (step 5 is skipped),
-  area label prefix `ci-area:`, acceptance marker `needs-triage` (step 6 runs
-  only on PRs carrying it; an explicit `null` skips it), accepted label
-  `human-triage-accepted`, triaged label `triaged`, core team file
-  `.github/core-team.json`, no trusted bots. The three labels must differ from each other and
-  from the pipeline and QA labels.
+  area label prefix `ci-area:`, no acceptance marker (step 6 is skipped) and
+  no triaged label (step 7 adds or removes none). Review-gate keys: `reviewGate` is `false` unless `prTriage` sets `reviewGate: true` or any of
+  `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`. With the
+  gate off (also when `prTriage` is absent) the defaults are
+  `acceptanceLabel: null`, `triagedLabel: null`, `coreTeamFile: null`
+  (repository permission), `acceptedLabel: "human-triage-accepted"`,
+  `legacyAcceptedLabel: "accepted"` and `trustedBots: []`. Only with the
+  gate on do `acceptanceLabel`, `triagedLabel` and `coreTeamFile` default to
+  `needs-triage`, `triaged` and `.github/core-team.json`. The gate labels
+  must differ from each other and from every protected label.
 - The human QA label is `QA_GATE_LABEL` when it names a label other than
   `needs-qa`; with the default `needs-qa` there is no separate human lane
   (see `references/qa-triage.md`). The batch-check label is

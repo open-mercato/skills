@@ -49,8 +49,9 @@ triage (gate on and off); when it is missing, step 2 reports the gap.
    **get-pr-files**, **get-pr-checks**, **get-required-checks**,
    **list-runs**, **list-issue-comments**, **list-review-comments**,
    **get-issue**, **get-lock**, **get-label-events** and
-   **get-collaborator-permission** (fail closed on an older descriptor
-   without them), plus the
+   **get-collaborator-permission** (on an older descriptor without them:
+   with the gate off, the documented **get-pr-author-association**
+   fallback in `references/review-gate.md`; with it on, fail closed), plus the
    `prTriage.coreTeamFile` read from the base branch; do not use
    `author_association` to classify core vs external authors, and fail
    closed on external-PR acceptance when unavailable. Tracker writes, never

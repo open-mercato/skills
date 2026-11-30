@@ -1,0 +1,6 @@
+[
+  {"id": 21, "type": "comment", "body": "looks good", "user": {"login": "drive-by"}, "created_at": "2026-11-20T09:00:00Z"},
+  {"id": 22, "type": "label", "body": "1", "label": {"name": "human-triage-accepted"}, "user": {"login": "drive-by"}, "created_at": "2026-11-20T10:00:00Z"},
+  {"id": 23, "type": "label", "body": "", "label": {"name": "human-triage-accepted"}, "user": {"login": "matgren"}, "created_at": "2026-11-20T11:00:00Z"},
+  {"id": 24, "type": "label", "body": "1", "label": {"name": "human-triage-accepted"}, "user": {"login": "matgren"}, "created_at": "2026-11-21T08:00:00Z"}
+]

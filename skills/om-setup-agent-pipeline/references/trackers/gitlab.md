@@ -876,6 +876,39 @@ fi
 jq -n --arg login "$login" --arg association "$assoc" '{login: $login, association: $association}'
 ```
 
+#### get-label-events
+`{prNumber}`, `{label}` → the complete label history of that one label on the PR, every page read, as a JSON array sorted oldest first: `[{label, action: "labeled"|"unlabeled", actor: {login, isBot}, createdAt}]`. `isBot` is `true`/`false` when the host says, else `null`. An unreadable or partial history is an error (non-zero exit), never `[]`. Consumers (the review gate in `om-review-pr`, `om-auto-review-pr`, `om-auto-merge-buddy`) use it to verify who added an acceptance label; a descriptor without this operation makes them fail closed (no acceptance). GitLab records label changes as resource label events (`add`/`remove`). Their `user` object usually has no `bot` flag, so `isBot` comes, in order, from that flag when present; from a bot username pattern (`project_N_bot*`, `group_N_bot*`, `service_account_*`, or GitLab's internal bots such as `alert-bot`, `support-bot`, `ghost`); otherwise from **GET /users/:id**'s `bot` field for that user; and is `null` only when that lookup has no `bot` field. A failed user lookup fails the whole read.
+```bash
+gl_get_label_events() {
+  gl_iid "$1" || return 1
+  case "$2" in ''|*[!A-Za-z0-9._:/-]*) return 1 ;; esac
+  p=$(gl_project) || return 1
+  label_raw=$(gl_list "projects/$p/merge_requests/$1/resource_label_events") || return 1
+  bot_ids=$(printf '%s' "$label_raw" | jq -r --arg label "$2" '[.[] | select(.label.name == $label) | .user | select(. != null and (has("bot") | not)) | .id] | unique | .[]') || return 1
+  bots='{}'
+  for uid in $bot_ids; do
+    case "$uid" in ''|*[!0-9]*) return 1 ;; esac
+    one=$(gl_get "users/$uid" -c '{(.id | tostring): (if has("bot") then .bot else null end)}') || return 1
+    bots=$(jq -cn --argjson a "$bots" --argjson b "$one" '$a + $b') || return 1
+  done
+  printf '%s' "$label_raw" | jq -ce --arg label "$2" --argjson bots "$bots" '[.[] | select(.label.name == $label and (.action == "add" or .action == "remove")) | (.user // {}) as $u | (($u.username // "") | test("^((project|group)_[0-9]+_bot|service_account_)|^(alert|support|visual-review|security|automation|duo-code-review|admin)-bot$|^ghost$")) as $named | {label: .label.name, action: (if .action == "add" then "labeled" else "unlabeled" end), actor: {login: ($u.username // ""), isBot: (if ($u | has("bot")) then $u.bot elif $named then true elif ($u.id != null and ($bots | has($u.id | tostring))) then $bots[$u.id | tostring] else null end)}, createdAt: .created_at}] | sort_by(.createdAt)'   # label-events normalizer
+}
+gl_get_label_events "{prNumber}" "{label}"
+```
+
+#### get-collaborator-permission
+`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`. GitLab access levels map as Owner (50) → `admin`, Maintainer (40) → `maintain`, Developer (30) → `write`, Reporter (20) → `triage`, Guest (10) → `read`; no effective membership (including inherited group membership) → `none`.
+```bash
+gl_get_collaborator_permission() {
+  case "$1" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  p=$(gl_project) || return 1
+  uid=$(gl_get "users?username=$1" -er 'if length == 1 then .[0].id else error("unknown user") end') || return 1
+  members=$(gl_list "projects/$p/members/all?user_ids=$uid") || return 1
+  printf '%s' "$members" | jq -ce --arg login "$1" --argjson uid "$uid" '([.[] | select(.id == $uid) | .access_level] | max // 0) as $l | {login: $login, permission: (if $l >= 50 then "admin" elif $l >= 40 then "maintain" elif $l >= 30 then "write" elif $l >= 20 then "triage" elif $l >= 10 then "read" else "none" end)}'   # permission normalizer
+}
+gl_get_collaborator_permission "{login}"
+```
+
 #### checkout-pr
 `{prNumber}` → the MR head available locally. GitLab publishes every MR head, fork MRs included, as `refs/merge-requests/<iid>/head` on the target project.
 ```bash

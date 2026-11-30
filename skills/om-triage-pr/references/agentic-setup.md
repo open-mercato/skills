@@ -55,19 +55,43 @@ SPECS_DIR=$(jq -r '.paths.specs // ".ai/specs"' "$CONFIG")
 LABELS_ENABLED=$(jq -r 'if .labels.enabled == false then "false" else "true" end' "$CONFIG")
 QA_BATCH_BRANCH_PREFIX=$(jq -r '.qaBatch.branchPrefix // "stabilize/"' "$CONFIG")
 PR_TRIAGE=$(jq -ce '
+  . as $cfg |
+  ([ "qa","qa-approved","qa-failed","qa-self-verified","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","ci-monitoring","claim-reset","needs-qa","skip-qa","automerge","automerge-now","automerge-force","automerge-blocked" ]
+    + [$cfg.labels.pipeline? | arrays | .[] | strings]
+    + [$cfg.qaGateLabel? | strings] + [$cfg.qaReadyLabel? | strings]
+    + [$cfg.automerge.label? | strings]
+    + [$cfg.humanQaPolicy.humanVerdictLabels? | arrays | .[] | strings]
+    + [$cfg.humanQaPolicy.batchCheckLabel? | strings]
+    + [$cfg.humanQaPolicy.approvedDesign.label? | strings]) as $protected |
+  def label_ok: type=="string" and test("\\A[A-Za-z0-9._:/-]+\\z")
+    and (startswith("automerge-signal-") | not)
+    and (. as $a | $protected | index($a) == null);
+  def path_ok: type=="string" and test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z")
+    and (test("(^|/)[.][.](/|$)")|not);
   (if has("prTriage") then .prTriage else {} end) as $t |
   if ($t | type) != "object" then error("Invalid prTriage") else
+    (if ($t | has("reviewGate")) then $t.reviewGate
+     else (["acceptedLabel","triagedLabel","coreTeamFile","trustedBots"] | any(.[]; . as $k | $t | has($k))) end) as $gate |
     {ciScopeFile:(if ($t | has("ciScopeFile")) then $t.ciScopeFile else null end),
      areaLabelPrefix:(if ($t | has("areaLabelPrefix")) then $t.areaLabelPrefix else "ci-area:" end),
-     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel else null end)}
+     reviewGate:$gate,
+     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel elif $gate == true then "needs-triage" else null end),
+     acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
+     legacyAcceptedLabel:"accepted",
+     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel elif $gate == true then "triaged" else null end),
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile elif $gate == true then ".github/core-team.json" else null end),
+     trustedBots:(if ($t | has("trustedBots")) then $t.trustedBots else [] end)}
   end
-  | if (.ciScopeFile==null or ((.ciScopeFile|type)=="string"
-         and (.ciScopeFile|test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z"))
-         and (.ciScopeFile|test("(^|/)[.][.](/|$)")|not)))
+  | if (.reviewGate|type)=="boolean"
+     and (.ciScopeFile==null or (.ciScopeFile|path_ok))
      and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
-     and (.acceptanceLabel==null or ((.acceptanceLabel|type)=="string"
-          and (.acceptanceLabel|test("\\A[A-Za-z0-9._:/-]+\\z"))
-          and (.acceptanceLabel as $a | ["qa-approved","qa-failed","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","needs-qa","skip-qa"] | index($a) == null)))
+     and (.acceptanceLabel==null or ((.acceptanceLabel|label_ok) and .acceptanceLabel != "accepted"))
+     and (.acceptedLabel|label_ok)
+     and ((.triagedLabel==null and (.reviewGate|not)) or ((.triagedLabel|label_ok) and .triagedLabel != "accepted"))
+     and (.coreTeamFile==null or (.coreTeamFile|path_ok))
+     and (.trustedBots|type)=="array"
+     and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*\\[bot\\]\\z"))
+     and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
     then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
 QA_GATE_LABEL=$(jq -r 'if has("qaGateLabel") then .qaGateLabel else "needs-qa" end | if type == "string" and length > 0 then . else error("Invalid qaGateLabel") end' "$CONFIG")
 HUMAN_QA_POLICY=$(jq -ce '
@@ -116,7 +140,16 @@ HUMAN_ONLY_AUTHORS=$(jq -c 'if (.automerge // {} | has("humanOnlyAuthors")) then
 - Stop before any tracker read when `prTriage` or `humanQaPolicy` is
   invalid, naming the field.
 - Defaults when `prTriage` is absent: no CI scope file (step 5 is skipped),
-  area label prefix `ci-area:`, no acceptance label (step 6 is skipped).
+  area label prefix `ci-area:`, no acceptance marker (step 6 is skipped) and
+  no triaged label (step 7 adds or removes none). Review-gate keys: `reviewGate` is `false` unless `prTriage` sets `reviewGate: true` or any of
+  `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`. With the
+  gate off (also when `prTriage` is absent) the defaults are
+  `acceptanceLabel: null`, `triagedLabel: null`, `coreTeamFile: null`
+  (repository permission), `acceptedLabel: "human-triage-accepted"`,
+  `legacyAcceptedLabel: "accepted"` and `trustedBots: []`. Only with the
+  gate on do `acceptanceLabel`, `triagedLabel` and `coreTeamFile` default to
+  `needs-triage`, `triaged` and `.github/core-team.json`. The gate labels
+  must differ from each other and from every protected label.
 - The human QA label is `QA_GATE_LABEL` when it names a label other than
   `needs-qa`; with the default `needs-qa` there is no separate human lane
   (see `references/qa-triage.md`). The batch-check label is
@@ -125,6 +158,7 @@ HUMAN_ONLY_AUTHORS=$(jq -c 'if (.automerge // {} | has("humanOnlyAuthors")) then
   skill posts are trusted by consumers only when that login is the
   automation identity or is listed in `humanQaPolicy.trustedTriageAuthors`;
   say so in the report when the current user is neither.
-- `LABELS_ENABLED=false` → decide everything, change no label, say so in
-  the comment and the report, and omit `CI-Triage-Head:` in step 7 (fail
-  closed — no labels were written, so triage is incomplete for CI).
+- `LABELS_ENABLED=false` → decide everything, change no label (the triaged
+  label included), say so in the comment and the report, and omit
+  `CI-Triage-Head:` in step 7 (fail closed — no labels were written, so
+  triage is incomplete for CI and for the review gate).

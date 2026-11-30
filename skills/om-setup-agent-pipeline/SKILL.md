@@ -67,13 +67,13 @@ Field defaults: `references/config-capabilities.md`.
 - `baseBranch` — default target for new PRs; `"auto"` resolves the repository default. Existing PRs use their own `baseRefName` for updates, reviews, required checks, and merging.
 - `tracker` — selects `.ai/trackers/<tracker>.md`. Shipped values are `"github"`, `"gitlab"`, `"forgejo"`, `"linear"` (Linear issues + GitHub PRs/CI), and `"jira"` (Jira Cloud issues + GitHub PRs/CI); see Tracker providers below.
 - `browser.provider` — the browser-automation provider used by QA and integration-test skills. Selects `.ai/browsers/<provider>.md`. Fresh setups default to `"agent-browser"`; configs without this key keep legacy Playwright behavior (see Browser providers).
-- `validation.commands` — ordered list of shell commands that constitute the full validation gate. Skills run them in order and treat any non-zero exit as a gate failure. Keep the list complete: typecheck, lint, tests, build — whatever proves the repo is healthy.
+- `validation.commands` — ordered list of shell commands that constitute the full validation gate. Skills run them in order and treat any non-zero exit as a gate failure. Keep the list complete (typecheck, lint, tests, build).
 - `labels.enabled` — when `false`, skills skip every label operation and note that in their PR summaries. Use this for repos that do not want the label workflow.
-- `labels.pipeline` — mutually exclusive workflow states. A PR carries at most one.
+- `labels.pipeline` — mutually exclusive workflow states; a PR carries at most one.
 - `labels.category` — additive kind-of-change labels.
 - `labels.meta` — additive process labels. `needs-qa` requests manual QA; `skip-qa` opts out (never combine them); `qa-approved` records passed QA; `qa-self-verified` marks self-QA. `in-progress` claims actively worked items. `ci-monitoring` means work is complete and reported, with only a CI-result follow-up owed; it never blocks another actor. `claim-reset` records a human request to recover a stopped runner; automation only reads its authenticated label-event audit and never applies it. The human-only issue label `do-not-close` is outside this taxonomy; skills only read it to protect issues from auto-closure.
 - `labels.priority` — mutually exclusive urgency of the work. Unset is treated as medium.
-- `labels.risk` — mutually exclusive blast radius, default medium; priority measures urgency.
+- `labels.risk` — mutually exclusive blast radius, default medium.
 - `qaGate` — when `true`, the gate label (`qaGateLabel`, default `needs-qa`) requires `qa-approved` before merge. When `false`, it is advisory.
 - `qaGateLabel` / `qaReadyLabel` / `humanQaPolicy` / `qaBatch` / `prTriage` — defaults and rules: `references/config-capabilities.md`.
 - `autofix` — issue-triage queue/eligibility: `references/config-capabilities.md`.

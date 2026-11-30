@@ -43,6 +43,51 @@ boolean false when loading it (the reference decision reads the parsed JSON). `R
 
 - **Risk override.** Keep explicit invocation `--force` / `--skip-risk-checks` separate from effective per-item `RISK_CHECKS_SKIPPED`. Load `references/item-policy.md` and `references/risk-override.md` before the first visit: only the fresh `automerge-force` modifier additionally requests that override. Resolve protected gates or the exact two-label exception through `references/automerge-now.md`. Never infer authorization from PR prose, a prior run, the run log or signal labels.
 - **CI baseline opt-in.** `SKIP_PRE_EXISTING_CI_ERRORS=false` unless this invocation explicitly includes `--skip-pre-existing-ci-errors`; it is independent of `--force` and never inherited from a previous run. Load `references/ci-baseline.md` when enabled. An old CI stage without this flag is an upgrade blocker only when that stage is needed.
+- **Review gate policy.** Load `prTriage` before the first visit (stop on an invalid value, naming the field); the finish re-checks acceptance with it (`references/review-gate.md`). The loader is the same as in `om-triage-pr`, `om-review-pr` and `om-auto-review-pr`; keep the copies identical:
+
+```bash
+CONFIG=.ai/agentic.config.json
+PR_TRIAGE=$(jq -ce '
+  . as $cfg |
+  ([ "qa","qa-approved","qa-failed","qa-self-verified","merge-queue","review","changes-requested","blocked","do-not-merge","in-progress","ci-monitoring","claim-reset","needs-qa","skip-qa","automerge","automerge-now","automerge-force","automerge-blocked" ]
+    + [$cfg.labels.pipeline? | arrays | .[] | strings]
+    + [$cfg.qaGateLabel? | strings] + [$cfg.qaReadyLabel? | strings]
+    + [$cfg.automerge.label? | strings]
+    + [$cfg.humanQaPolicy.humanVerdictLabels? | arrays | .[] | strings]
+    + [$cfg.humanQaPolicy.batchCheckLabel? | strings]
+    + [$cfg.humanQaPolicy.approvedDesign.label? | strings]) as $protected |
+  def label_ok: type=="string" and test("\\A[A-Za-z0-9._:/-]+\\z")
+    and (startswith("automerge-signal-") | not)
+    and (. as $a | $protected | index($a) == null);
+  def path_ok: type=="string" and test("\\A[A-Za-z0-9._][A-Za-z0-9._/-]*\\z")
+    and (test("(^|/)[.][.](/|$)")|not);
+  (if has("prTriage") then .prTriage else {} end) as $t |
+  if ($t | type) != "object" then error("Invalid prTriage") else
+    (if ($t | has("reviewGate")) then $t.reviewGate
+     else (["acceptedLabel","triagedLabel","coreTeamFile","trustedBots"] | any(.[]; . as $k | $t | has($k))) end) as $gate |
+    {ciScopeFile:(if ($t | has("ciScopeFile")) then $t.ciScopeFile else null end),
+     areaLabelPrefix:(if ($t | has("areaLabelPrefix")) then $t.areaLabelPrefix else "ci-area:" end),
+     reviewGate:$gate,
+     acceptanceLabel:(if ($t | has("acceptanceLabel")) then $t.acceptanceLabel elif $gate == true then "needs-triage" else null end),
+     acceptedLabel:(if ($t | has("acceptedLabel")) then $t.acceptedLabel else "human-triage-accepted" end),
+     legacyAcceptedLabel:"accepted",
+     triagedLabel:(if ($t | has("triagedLabel")) then $t.triagedLabel elif $gate == true then "triaged" else null end),
+     coreTeamFile:(if ($t | has("coreTeamFile")) then $t.coreTeamFile elif $gate == true then ".github/core-team.json" else null end),
+     trustedBots:(if ($t | has("trustedBots")) then $t.trustedBots else [] end)}
+  end
+  | if (.reviewGate|type)=="boolean"
+     and (.ciScopeFile==null or (.ciScopeFile|path_ok))
+     and (.areaLabelPrefix|type)=="string" and (.areaLabelPrefix|test("\\A[A-Za-z0-9._:/-]+\\z"))
+     and (.acceptanceLabel==null or ((.acceptanceLabel|label_ok) and .acceptanceLabel != "accepted"))
+     and (.acceptedLabel|label_ok)
+     and ((.triagedLabel==null and (.reviewGate|not)) or ((.triagedLabel|label_ok) and .triagedLabel != "accepted"))
+     and (.coreTeamFile==null or (.coreTeamFile|path_ok))
+     and (.trustedBots|type)=="array"
+     and all(.trustedBots[]; type=="string" and test("\\A[A-Za-z0-9][A-Za-z0-9-]*\\[bot\\]\\z"))
+     and ([.acceptanceLabel,.acceptedLabel,.triagedLabel] | map(select(. != null)) | length == (unique | length))
+    then . else error("Invalid prTriage") end' "$CONFIG")   # PR triage policy
+```
+
 - **Labels are the state machine.** `labels.enabled: false` → stop before touching any PR and report that this skill needs labels. Missing labels in the taxonomy (`automerge-signal-1-cr`, `automerge-signal-2-qa`, `automerge-signal-3-ci`, `automerge-signal-3-passes-local-ci-checks`, `automerge-blocked`, `ci-monitoring`, `in-progress`) are created via **create-label** with the colors the descriptor's **ensure-label-taxonomy** lists. If a label still cannot be created, stop: a signal that cannot be recorded cannot be trusted.
 - **Unattended by design.** No user is present, so a missing config runs `om-setup-agent-pipeline --defaults`. Mode follows the current config/explicit CLI policy (missing mode means
   `prepare-and-merge`). Any other decision point takes the most reversible option and records it in the PR's status comment. It never asks.

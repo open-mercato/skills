@@ -31,6 +31,18 @@ versioned defaults. Changing a provider's default model is additive for repos
 that already committed their own binding; setup must show and smoke-test the new
 default before replacing an existing configured model.
 
+The `prTriage` review-gate keys (`reviewGate`, `acceptedLabel`,
+`triagedLabel`, `coreTeamFile`, `trustedBots`) are additive and opt-in: a
+config without them resolves `reviewGate: false`, and every consumer keeps
+its pre-gate behavior (no triage or acceptance gate before review, no
+triaged label, permission-based core classification). With the gate off, an
+older tracker descriptor that lacks **get-label-events** /
+**get-collaborator-permission** degrades to an owner-only
+**get-pr-author-association** fallback: a repository owner keeps reaching
+`merge-queue`, and every other author waits with a "refresh the tracker
+descriptor" message, because `member` and `collaborator` can lack write
+access. With the gate on, missing reads fail closed.
+
 ### 3. The tracker operations contract
 
 The named operations (**get-issue**, **create-pr**, **comment-pr**, **merge-pr**, …) and label guards (`label_exists`, `apply_label`, `apply_issue_label`, `remove_issue_label`, `set_pipeline_label`) defined by `skills/om-setup-agent-pipeline/references/trackers/TEMPLATE.md`. Consumer repos hold committed, possibly team-edited copies at `.ai/trackers/<tracker>.md`.
@@ -114,6 +126,11 @@ The pipeline/category/meta/priority/risk groups, their exclusivity rules, and th
 
 - **Breaking:** renaming a label, changing a group's exclusivity, weakening the QA gate rule.
 - **Required path:** additive labels only; renames need a documented migration note and support for both names in the skills for one release cycle.
+
+Renaming the acceptance label `accepted` to `human-triage-accepted`
+follows the rename path: both count, with identical human and core
+provenance checks, through the 1.3 release cycle, and release 1.4.0 removes
+the legacy name (`UPGRADE_NOTES.md`).
 
 Adding the `ci-monitoring` meta label is additive and follows that path: it is a new
 meta label (never a pipeline label, so exclusivity is untouched), every skill applies

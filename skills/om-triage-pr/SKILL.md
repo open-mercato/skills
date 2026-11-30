@@ -15,7 +15,9 @@ run may raise a level; it never lowers one.
 Triage does not judge code quality. It never submits a review, never changes
 pipeline labels, assignees or the PR body, never merges, and never posts a
 commit status (such as `ci-triage`): CI reads the head marker in its comment.
-The merge decision belongs to `om-review-pr`.
+A complete triage also adds `prTriage.triagedLabel`: with the head marker it
+is the signal review skills wait for before they start. The merge decision
+belongs to `om-review-pr`.
 
 ## Arguments
 
@@ -37,7 +39,8 @@ The merge decision belongs to `om-review-pr`.
    `HUMAN_QA_POLICY`, the legacy human-only lists and `PR_TRIAGE` (defaults
    there). Tracker reads: **current-user**, **get-pr**, **get-pr-diff**,
    **get-pr-files**, **get-issue**, **list-prs**, **list-issue-comments**.
-   Tracker writes, never under `--dry-run`: the label guards, **comment-pr**,
+   Tracker writes, never under `--dry-run`: the label guards (including
+   **unlabel-pr** for the removals in Rules), **comment-pr**,
    **update-comment**.
 
 1. **Resolve the targets.** Validate every value. Skip drafts, closed or
@@ -74,11 +77,12 @@ The merge decision belongs to `om-review-pr`.
    Rules: `references/ci-level.md`.
 
 6. **Acceptance draft.** Only when `prTriage.acceptanceLabel` is set and the
-   PR carries it (an outside contribution waiting for a maintainer): draft
-   accept, needs changes or decline with reasons, and propose automerge for
-   a simple low-risk fix. A maintainer decides; this skill never adds the
-   acceptance, automerge or approval signal. Rules:
-   `references/acceptance.md`.
+   PR carries it (a workflow marked an outside contribution as waiting for a
+   maintainer): draft accept, needs changes or decline with reasons, and
+   propose automerge for a simple low-risk fix. The decision is
+   `prTriage.acceptedLabel`, added by a human maintainer; this skill only
+   drafts it and never adds the accepted, automerge or approval signal, nor
+   removes the acceptance marker. Rules: `references/acceptance.md`.
 
 7. **Write.** Skip under `--dry-run`. Re-read the head SHA; when it moved,
    triage that PR again from step 2 (at most 2 retries; if it still moved,
@@ -95,10 +99,24 @@ The merge decision belongs to `om-review-pr`.
    `prTriage.ciScopeFile` loaded from `origin/$PR_BASE` and parsed cleanly,
    and `apply_label` did not skip or fail any label. Otherwise omit
    `CI-Triage-Head:` and explain why triage is incomplete in **Notes**.
-   Template: `references/report-templates.md`.
+   **Triaged label, same condition** (only when `prTriage.triagedLabel` is
+   set — the opt-in review gate; with it `null` this skill never adds or
+   removes one): only after the comment carrying
+   `CI-Triage-Head: <head sha>` was written successfully, add
+   `prTriage.triagedLabel` through the guards (if that write fails, report
+   triage as incomplete). When triage is incomplete — no head marker, the
+   comment write failed, or the head moved past the retries — do not add it,
+   and remove it when the PR already carries it, so a stale label never
+   stands in for current-head triage (with `LABELS_ENABLED=false` no label
+   changes; the missing head marker already fails the gate). The change is
+   computed by the `TRIAGED_LABEL_CHANGE` filter, which can only ever touch
+   `triagedLabel` (the loader rejects any protected label as its value), so
+   a human hold such as `qa` always survives. Template:
+   `references/report-templates.md`.
 
 8. **Report.** One row per PR: number, category, priority, risk, QA lane, CI
-   level and areas, and what was written (or `dry run`). Under
+   level and areas, triaged label (added, kept or removed), and what was
+   written (or `dry run`). Under
    `--audit-human-lane`, the candidates table. When exactly one PR was
    triaged, end with its `PR:` line. Templates:
    `references/report-templates.md`.
@@ -108,14 +126,18 @@ The merge decision belongs to `om-review-pr`.
 - **Raise-only.** A later run may add a CI level, an area, a QA lane or a
   higher risk; it never removes or lowers one. The only removals this skill
   makes: a stale `skip-qa` when the PR now needs QA, the lower risk label
-  when it raises risk (one risk label per PR), and a configured
+  when it raises risk (one risk label per PR), a configured
   `humanQaPolicy.approvedDesign.label` when a later triage no longer finds
-  an approved design on the base branch. CI level labels are strictly
+  an approved design on the base branch, and `prTriage.triagedLabel` when
+  triage of the current head is incomplete (step 7). CI level labels are strictly
   raise-only: on a raise, add the higher level label and leave any lower
   level label in place (removing a human-set label requires a human).
 - **Human decisions stand.** Never remove the human QA label, the
   batch-check label, `qa-approved`, `qa-failed`, or any label listed in
-  `humanQaPolicy.humanVerdictLabels`. `--audit-human-lane` only reports.
+  `humanQaPolicy.humanVerdictLabels`. Never add or remove
+  `prTriage.acceptedLabel` or `prTriage.acceptanceLabel`: the marker belongs
+  to a workflow, the decision to a maintainer. `--audit-human-lane` only
+  reports.
 - **Stay in lane.** Never change pipeline labels, assignees, reviews or the
   PR body; never merge, push, or post a commit status. No claim protocol: a
   triage run is short, additive and idempotent, and it rewrites only its own

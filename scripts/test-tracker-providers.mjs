@@ -108,6 +108,11 @@ for (const [name, skill] of [
 ]) {
   assert.match(skill, /\*\*list-runs\*\*/, `${name}: must declare the list-runs operation`);
 }
+// The cross-check reads runs by head SHA: a branch listing is capped, so a pending
+// run at the head can fall outside it.
+for (const [path, text] of [...ciFollowups, ["om-auto-fix-pr stabilize-ci", autoFixStabilize], ["om-merge-buddy", mergeBuddy], ["om-review-pr merge-ready", read("skills/om-review-pr/references/merge-ready.md")]]) {
+  assert.match(text, /\*\*list-runs\*\*\s+for the (PR )?head SHA/, `${path}: list-runs cross-check must read by head SHA`);
+}
 assert.match(autoFixStabilize, /short check list is not a green one/);
 assert.match(autoFixStabilize, /status` is not `completed` as PENDING/);
 assert.match(autoFixStabilize, /RERUN_UNAVAILABLE <link>[\s\S]*do not\s+treat that as "failed again"/, "om-auto-fix-pr: a report-only rerun is an unconfirmed flake, not a failure");

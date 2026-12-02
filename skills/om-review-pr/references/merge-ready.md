@@ -6,7 +6,7 @@
    branch requires. Preserve the descriptor's 404 fallback: treat all reported checks as required
    when branch protection is unavailable. Other query failures remain pending.
 2. **get-pr-checks** for the PR, keeping only results for the head SHA.
-3. **list-runs** for the head branch, keeping runs whose head SHA is the PR
+3. **list-runs** for the head SHA (or its branch, where the descriptor lists by branch only), keeping runs whose head SHA is the PR
    head. A run that is not completed counts as pending. A short check list
    is not proof of green: jobs of a freshly created run appear late (see the
    descriptor's note on **get-pr-checks**).

@@ -16,6 +16,24 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-12-03: GitHub and agent-browser descriptor fixes
+
+Fixes in the shipped `.ai/trackers/github.md`, `.ai/browsers/agent-browser.md`
+and the SDLC template. Installed copies do not change by themselves; re-sync
+these sections (or the whole file if you have no local edits):
+
+- `.ai/trackers/github.md`: `remove_label` and `set_pipeline_label` (only a
+  404 is a no-op; other failures stop before the new label is applied),
+  **attach-image-evidence** (per-upload temp file; the result is the comment
+  URL), **merge-pr** (head-SHA guard on the plain merge), **list-runs** (every
+  run for a head SHA) and the **get-pr-checks** cross-check note.
+- `.ai/browsers/agent-browser.md`: **ensure-installed** (a `PATH` copy is
+  reused only when `agent-browser --version` succeeds) and **screenshot**.
+- `SDLC.md`: the `automerge-signal-2-qa` bullet and the opening of "The QA
+  gate", and the last paragraph of "Reporting is decoupled from CI"
+  if it lacks the local-CI exception. The skills already behaved this way (`om-auto-merge-buddy`
+  `references/signals.md`); only the rendered text was wrong.
+
 ## 2026-11-28: Opt-in review gate — triage and human acceptance before review
 
 **Additive; nothing changes until you opt in.** An unchanged version-1

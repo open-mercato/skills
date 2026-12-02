@@ -192,7 +192,7 @@ signals. The fixers may seed those signals with fresh review, QA and local
 CI in ordinary queue preparation. The buddy revalidates the evidence:
 
   - `automerge-signal-1-cr` — `om-auto-review-pr` approved the current head; independent native approval is additional only when the resolved policy requires it.
-  - `automerge-signal-2-qa` — QA is not required (`skip-qa`, or no `needs-qa`), or `qa-approved` is pinned to the current head by its `QA head:` line. Only `om-auto-qa-pr` may apply it through self-QA, on `risk-high` only under the explicit invocation-scoped risk override below.
+  - `automerge-signal-2-qa` — QA is not required (`skip-qa`, or neither `needs-qa` nor any QA verdict label — `qa-approved`, `qa-failed`), or `qa-approved` is pinned to the current head by its `QA head:` line. A human verdict removes `needs-qa`, but the PR stays QA-required: once a new head stales its `qa-approved`, this signal is missing until the head is re-tested. Only `om-auto-qa-pr` may apply it through self-QA, on `risk-high` only under the explicit invocation-scoped risk override below.
   - `automerge-signal-3-ci` — every check on the current head finished green, with no conflicts.
   - `automerge-signal-3-passes-local-ci-checks` — the alternative CI signal, produced in ordinary fixer queue preparation or an immediate buddy visit: every configured validation command passed locally on the current head, no host check has failed, and there are no conflicts. Pending host checks do not block it, and they are never reported as green.
 
@@ -269,7 +269,7 @@ manual-approval gates unchanged.
 
 ## The QA gate
 
-Under ordinary policy, **a PR carrying `needs-qa` requires `qa-approved` to merge**, even when every other check is green. `om-merge-buddy` classifies such a PR as blocked and `om-approve-merge-pr` refuses to merge it. Only the immediate two-label policy in `om-auto-merge-buddy` can satisfy this requirement with a covered current-head auto-QA PASS. Active `qa` blocks both policies.
+Under ordinary policy, **a PR carrying `needs-qa` requires `qa-approved` to merge**, even when every other check is green. `om-merge-buddy` classifies such a PR as blocked and `om-approve-merge-pr` refuses to merge it. Only `om-auto-merge-buddy` can satisfy this requirement with automated evidence instead, in two cases: the immediate two-label policy (a covered current-head auto-QA PASS), and signal 2 of a human-authorized `automerge` PR (a trusted completed `om-auto-qa-pr` PASS on the unchanged head). Every other merge path needs `qa-approved`. Active `qa` blocks both automerge policies.
 
 - Apply `needs-qa` to UI changes, new features, and other user-facing behavior that needs manual exercise.
 - For a UI change, QA covers more than "it works": the state matrix (default, empty, loading, error, no-permission, long content, narrow viewport) is part of the pass/fail, and so is conformance to the design contract in `.uxproof/` when the repository has one. A missing state fails QA. `om-ux-review-pr` remains the advisory design review; its objective checks are the ones QA runs.

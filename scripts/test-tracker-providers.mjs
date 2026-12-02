@@ -201,6 +201,56 @@ for (const shell of shells) {
   );
 }
 
+// remove_label treats only a 404 as "not applied". Any other failure must reach
+// set_pipeline_label, which then stops before adding the new label, so two
+// pipeline labels never stay on the PR together.
+const githubRemove = github.match(/^remove_label\(\) \{\n[\s\S]*?^\}$/m)?.[0];
+assert.ok(githubRemove, "github: remove_label definition not found");
+for (const shell of shells) {
+  const removal = (status) => spawnSync(shell, ["-c", `
+LABELS_ENABLED=true
+tracker_repo() { printf 'owner/repo'; }
+gh() { printf 'gh: Simulated (HTTP ${status})\\n' >&2; return 1; }
+apply_label() { echo "apply $1"; }
+PIPELINE_LABELS="review merge-queue"
+${githubRemove}
+${setPipelineLabel}
+set_pipeline_label 1 merge-queue
+`], { encoding: "utf8" });
+  const absent = removal(404);
+  assert.equal(absent.status, 0, `github: a 404 removal is a no-op under ${shell}`);
+  assert.equal(absent.stdout.trim(), "apply merge-queue");
+  const denied = removal(403);
+  assert.notEqual(denied.status, 0, `github: a 403 removal fails under ${shell}`);
+  assert.equal(denied.stdout.trim(), "", `github: no new label after a failed removal under ${shell}`);
+  assert.match(denied.stderr, /HTTP 403/, "github: the removal error is reported");
+}
+
+// merge-pr guards both merge commands with the head SHA the caller's gate checked.
+const githubMerge = github.split("#### merge-pr\n")[1]?.split("\n#### ")[0] ?? "";
+const mergeCommands = githubMerge.match(/^gh pr merge .*$/gm) ?? [];
+assert.ok(mergeCommands.length >= 2, "github: merge-pr commands");
+for (const command of mergeCommands) {
+  assert.match(command, /--match-head-commit "<headRefOid>"/, `github: unguarded merge: ${command}`);
+}
+
+// attach-image-evidence: one temp file per upload, and the result is the comment's URL.
+const githubEvidence = github.split("#### attach-image-evidence\n")[1]?.split("\n#### ")[0] ?? "";
+assert.doesNotMatch(githubEvidence, /\/tmp\/ev-content\.b64/, "github: evidence uploads must not share a fixed temp file");
+assert.match(githubEvidence, /ev_tmp=\$\(mktemp /, "github: evidence uploads use mktemp");
+assert.doesNotMatch(githubEvidence, /gh pr view \{prNumber\} --json url/, "github: evidence must return the comment URL, not the PR URL");
+
+// list-runs for a head SHA reads every run, and an incomplete list is an error.
+const runsNormalizer = github.match(/jq -ce --arg sha "\{headSha\}" '([^']+)'   # head-SHA runs normalizer/)?.[1];
+assert.ok(runsNormalizer, "github: list-runs head-SHA normalizer");
+const runFixture = (id, sha = "abc") => ({ id, name: "ci", display_title: "t", status: "completed", conclusion: "success", head_sha: sha, html_url: `u${id}`, created_at: "2026-01-01T00:00:00Z" });
+const normalizeRuns = (pages) => spawnSync("jq", ["-ce", "--arg", "sha", "abc", runsNormalizer], { input: JSON.stringify(pages), encoding: "utf8" });
+const completeRuns = normalizeRuns([{ total_count: 2, workflow_runs: [runFixture(1)] }, { total_count: 2, workflow_runs: [runFixture(2)] }]);
+assert.equal(completeRuns.status, 0, completeRuns.stderr);
+assert.deepEqual(JSON.parse(completeRuns.stdout).map((run) => run.databaseId), [1, 2], "github: list-runs keeps every page");
+assert.notEqual(normalizeRuns([{ total_count: 3, workflow_runs: [runFixture(1), runFixture(2)] }]).status, 0, "github: an incomplete run list is an error, never green");
+assert.match(github, /\*\*list-runs\*\* for the PR head SHA/, "github: the get-pr-checks cross-check reads runs by head SHA");
+
 const triageApply = mergeTriage.match(/For an eligible PR, `(apply_label [^`]+)`/)[1];
 const githubApply = github.match(/^apply_label\(\) \{\n[\s\S]*?^\}$/m)[0];
 for (const shell of shells) {

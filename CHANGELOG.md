@@ -7,6 +7,11 @@
 ## 🛠️ Improvements
 - 🛠️ `human-triage-accepted` replaces `accepted` as the acceptance label; both count for one release cycle, and 1.4.0 removes `accepted`. New `prTriage` keys `reviewGate`, `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`; gate labels may not collide with any protected label.
 
+## 🐛 Fixes
+- 🐛 GitHub descriptor: the plain **merge-pr** command is guarded with `--match-head-commit`; `remove_label` swallows only a 404, so `set_pipeline_label` no longer adds a label next to one it failed to remove; **attach-image-evidence** uses a temp file per upload and returns the comment URL; **list-runs** reads every run for a head SHA and an incomplete list counts as pending CI.
+- 🐛 agent-browser descriptor: a broken `agent-browser` on `PATH` falls through to the pinned install, and a failed screenshot stops before the file check.
+- 🐛 SDLC template: `automerge-signal-2-qa` matches the merge buddy's QA rule (a human verdict keeps QA required), and the QA gate and CI merge gate name the automerge exceptions.
+
 # 1.2.0 (2026-11-05)
 
 ## Highlights

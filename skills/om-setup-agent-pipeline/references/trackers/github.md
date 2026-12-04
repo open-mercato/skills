@@ -43,7 +43,7 @@ Upstream references: cli/cli#11983 (`gh pr edit` aborts without any project flag
 - GitHub ownership is the create-only `refs/om-locks/{kind}-{number}` ref. Acquire it first, then retain run/comment ids and the lock SHA in a `🤖` claim comment, assign when supported, and verify guarded `in-progress` as the second check. Same-login runs still compete. Assignees, labels and legacy active comments remain additional conflict signals. The `ci-monitoring` label is **not** a claim signal — it marks work that is finished and reported while its CI-result follow-up is still owed, and never makes another skill back off.
 - Long, multi-line comment bodies are posted with `--body-file` (or a heredoc via process substitution) so formatting is preserved.
 - CI status truth comes from **get-pr-checks**; the set of *required* checks comes from **get-required-checks** (branch protection). When branch protection is not readable (404), treat every reported check as required.
-- **A short `get-pr-checks` result is not evidence of green.** It reports *check runs*, and a workflow run GitHub has already created contributes no rows until its jobs register — so on a freshly pushed head the list is legitimately partial, and every job still to appear is neither passing nor pending but simply absent. Before concluding "green" or "nothing pending", cross-check the workflow level: **list-runs** on the PR head branch, keep the runs whose `headSha` is the PR head SHA, and count any whose `status` is not `completed` as PENDING. Green requires both — every reported check passing *and* every workflow run at that SHA completed. A workflow that has not been created at all is indistinguishable from one the path filters skipped; that residue is disclosed as pending CI, never resolved by guessing.
+- **A short `get-pr-checks` result is not evidence of green.** It reports *check runs*, and a workflow run GitHub has already created contributes no rows until its jobs register — so on a freshly pushed head the list is legitimately partial, and every job still to appear is neither passing nor pending but simply absent. Before concluding "green" or "nothing pending", cross-check the workflow level: **list-runs** for the PR head SHA (every run at that SHA; a list it cannot complete counts as PENDING), and count any run whose `status` is not `completed` as PENDING. Green requires both — every reported check passing *and* every workflow run at that SHA completed. A workflow that has not been created at all is indistinguishable from one the path filters skipped; that residue is disclosed as pending CI, never resolved by guessing.
 
 ## Label guards
 
@@ -79,12 +79,17 @@ apply_label() {
 apply_issue_label() { apply_label "$1" "$2"; }
 
 # Removal. $1 = label, $2 = PR or issue number. A label that is not currently applied
-# answers 404 — a no-op, not a failure, so removal needs no existence check.
+# answers 404 — a no-op, not a failure, so removal needs no existence check. Any other
+# failure (403, 5xx, network) is printed and returned: set_pipeline_label must not add
+# the new label next to a competing one it could not remove.
 remove_label() {
   if [ "$LABELS_ENABLED" != "true" ]; then return 0; fi
-  gh api -X DELETE \
+  rl_err=$(gh api -X DELETE \
     "repos/$(tracker_repo)/issues/$2/labels/$(printf '%s' "$1" | jq -sRr @uri)" \
-    >/dev/null 2>&1 || true
+    2>&1 >/dev/null) && return 0
+  case "$rl_err" in *"HTTP 404"*) return 0 ;; esac
+  printf '%s\n' "$rl_err" >&2
+  return 1
 }
 remove_issue_label() { remove_label "$1" "$2"; }
 
@@ -103,8 +108,8 @@ set_pipeline_label() {
   printf '%s\n' "$PIPELINE_LABELS" | tr ' ' '\n' | while IFS= read -r label; do
     [ -z "$label" ] && continue
     [ "$label" = "$2" ] && continue
-    remove_label "$label" "$1"
-  done
+    remove_label "$label" "$1" || return 1
+  done || return 1
   apply_label "$2" "$1"
 }
 ```
@@ -528,18 +533,20 @@ gh api "repos/${OWNER_REPO}/git/refs/heads/${EVIDENCE_BRANCH}" >/dev/null 2>&1 |
 BODY_IMAGES=""
 for img in <image-paths>; do
   path="{slug}/$(basename "$img")"
-  base64 < "$img" | tr -d '\n' > /tmp/ev-content.b64            # portable across GNU/BSD; no newlines
+  ev_tmp=$(mktemp "${TMPDIR:-/tmp}/ev-content.XXXXXX") || exit 1   # one file per upload: concurrent runs never swap images
+  base64 < "$img" | tr -d '\n' > "$ev_tmp"                      # portable across GNU/BSD; no newlines
   existing=$(gh api "repos/${OWNER_REPO}/contents/${path}?ref=${EVIDENCE_BRANCH}" --jq .sha 2>/dev/null || true)
-  jq -n --rawfile c /tmp/ev-content.b64 --arg m "qa evidence {slug}" --arg b "$EVIDENCE_BRANCH" --arg s "$existing" \
+  jq -n --rawfile c "$ev_tmp" --arg m "qa evidence {slug}" --arg b "$EVIDENCE_BRANCH" --arg s "$existing" \
      'if $s == "" then {message:$m,branch:$b,content:$c} else {message:$m,branch:$b,content:$c,sha:$s} end' \
      | gh api -X PUT "repos/${OWNER_REPO}/contents/${path}" --input - >/dev/null
+  rm -f "$ev_tmp"
   url="https://raw.githubusercontent.com/${OWNER_REPO}/${EVIDENCE_BRANCH}/${path}"
   BODY_IMAGES="${BODY_IMAGES}\n![$(basename "$img")](${url})"
 done
 
-# assemble the comment (caller's body + the image markdown) and post it
+# assemble the comment (caller's body + the image markdown) and post it; `gh pr comment`
+# prints the new comment's URL (…#issuecomment-<id>), which is the operation's result
 { cat <body-file>; printf "%b" "$BODY_IMAGES"; } | gh pr comment {prNumber} --body-file -
-gh pr view {prNumber} --json url --jq .url
 ```
 
 Fallbacks: for a **private** repo the raw URLs need auth and will not render — post the comment with the image links plus the local artifact paths and note that inline rendering is unavailable (a private-visibility limit), rather than failing. When even the evidence branch cannot be pushed (no write access), degrade to listing the artifact paths in the comment. Never store evidence on the change's own branch, and never force-push.
@@ -621,10 +628,10 @@ GitHub rejects self-approval (reviewing your own PR); surface that instead of wo
 #### merge-pr
 `{prNumber}`; squash is the default merge strategy. `--auto` merges when checks pass; `--delete-branch` only when asked.
 ```bash
-gh pr merge {prNumber} --squash
+gh pr merge {prNumber} --squash --match-head-commit "<headRefOid>"           # head-SHA guard
 gh pr merge {prNumber} --squash --match-head-commit "<headRefOid>" --admin   # head-SHA guard + bypass-protection
 ```
-`--match-head-commit` refuses the merge when a newer commit landed after the caller's gate.
+`--match-head-commit` refuses the merge when a newer commit landed after the caller's gate; `<headRefOid>` is the head SHA that gate checked.
 `--admin` requests a bypass as the authenticated actor. The actor must have
 bypass rights for the applicable repository branch protection and rulesets.
 A repository ruleset can grant bypass to selected roles, teams or GitHub Apps.
@@ -676,7 +683,13 @@ REST does not expose a thread's resolved state (that lives in GraphQL's review t
 CI status for a *PR* comes from **get-pr-checks** / **get-required-checks** above. The operations here address CI runs directly — needed when working from a bare branch, or when a failure diagnosis needs the actual logs.
 
 #### list-runs
-Branch (or head SHA) → recent workflow runs with id, workflow name, status, and conclusion.
+Head SHA (or branch) → workflow runs with id, workflow name, status, and conclusion.
+For a head SHA (the **get-pr-checks** cross-check), read every run at that SHA, all pages. A list shorter than GitHub's `total_count` is an error (non-zero exit), which the caller counts as pending CI, never as green:
+```bash
+runs_pages=$(gh api --paginate --slurp "repos/{owner}/{repo}/actions/runs?head_sha={headSha}&per_page=100") || exit 1
+printf '%s' "$runs_pages" | jq -ce --arg sha "{headSha}" '[.[].workflow_runs[] | select(.head_sha == $sha)] as $runs | if ($runs | length) < (.[0].total_count // 0) then error("incomplete run list") else [$runs[] | {databaseId: .id, workflowName: .name, name: .display_title, status, conclusion, headSha: .head_sha, url: .html_url, createdAt: .created_at}] end'   # head-SHA runs normalizer
+```
+For a bare branch, the 20 most recent runs:
 ```bash
 gh run list --branch {branch} --limit 20 --json databaseId,workflowName,name,status,conclusion,headSha,url,createdAt
 ```

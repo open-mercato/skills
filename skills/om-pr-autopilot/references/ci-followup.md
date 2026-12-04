@@ -71,7 +71,7 @@ checks through **get-pr-checks** until they settle or the budget is spent.
 believing it: the check-run surface reports *jobs*, and a workflow run the tracker
 has created contributes no rows until its jobs register — so a head that was pushed
 moments ago can show a short, entirely-green list while the run that matters has not
-started. Alongside each poll, take **list-runs** on the PR head branch, keep the runs
+started. Alongside each poll, take **list-runs** for the PR head SHA (or its branch, where the descriptor lists by branch only), keep the runs
 whose `headSha` is the PR head SHA, and treat any run whose `status` is not
 `completed` as a pending check. Only when both readings are quiet is CI settled;
 otherwise keep waiting under the same budget. A descriptor that exposes no run-level

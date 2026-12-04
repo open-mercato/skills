@@ -91,6 +91,11 @@ assert.match(agentBrowser, /install --with-deps/);
 assert.match(agentBrowser, /sudo -n/);
 assert.match(agentBrowser, /doctor --json/);
 assert.match(agentBrowser, /ABS_SCREENSHOT_PATH/);
+// A PATH copy is reused only when it starts; a broken wrapper falls through to the pinned install.
+assert.match(agentBrowser, /command -v agent-browser >\/dev\/null 2>&1 && agent-browser --version >\/dev\/null 2>&1; then/);
+assert.match(agentBrowser, /& \$onPath\.Source --version \*> \$null; if \(\$LASTEXITCODE -ne 0\) \{ \$onPath = \$null \}/);
+// A failed capture stops before the file check, and a retry cannot pass on an earlier image.
+assert.match(agentBrowser, /rm -f "\$ABS_SCREENSHOT_PATH"[^\n]*\n[^\n]*screenshot --full "\$ABS_SCREENSHOT_PATH" --json \|\| exit 1\ntest -s "\$ABS_SCREENSHOT_PATH"/);
 assert.doesNotMatch(agentBrowser, /BROWSERBASE_API_KEY|BROWSER_USE_API_KEY|KERNEL_API_KEY/);
 assert.doesNotMatch(agentBrowser, /npm install|npx |node /);
 

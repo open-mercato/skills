@@ -63,7 +63,7 @@ ago — which is exactly when this loop looks — the list is legitimately parti
 the jobs still to appear are neither passing nor pending but simply *absent*, so the
 "nothing failing and nothing pending" test passes vacuously and the loop reports
 green off a run that has not started. Before classifying anything, run **list-runs**
-on the PR head branch, keep the runs whose `headSha` is the PR head SHA, and count
+for the PR head SHA (or its branch, where the descriptor lists by branch only), keep the runs whose `headSha` is the PR head SHA, and count
 every run whose `status` is not `completed` as PENDING in its own right, whatever the
 check list says.
 

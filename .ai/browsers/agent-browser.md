@@ -37,7 +37,8 @@ repository.
 POSIX shell (macOS, Linux, WSL2, Git Bash/MSYS):
 
 ```bash
-if command -v agent-browser >/dev/null 2>&1; then
+# Reuse a PATH copy only when it starts; a broken wrapper falls through to the pinned install.
+if command -v agent-browser >/dev/null 2>&1 && agent-browser --version >/dev/null 2>&1; then
   AGENT_BROWSER_BIN=$(command -v agent-browser)
 else
   AGENT_BROWSER_VERSION=v0.41.2
@@ -111,6 +112,10 @@ Native Windows PowerShell:
 
 ```powershell
 $onPath = Get-Command agent-browser -ErrorAction SilentlyContinue
+if ($onPath) {   # reuse a PATH copy only when it starts
+  try { & $onPath.Source --version *> $null; if ($LASTEXITCODE -ne 0) { $onPath = $null } }
+  catch { $onPath = $null }
+}
 if ($onPath) { $AgentBrowser = $onPath.Source }
 else {
   $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
@@ -196,14 +201,16 @@ Use JSON output and compare the observed value in the current shell. Examples:
 SCREENSHOT_DIR=$(dirname "$SCREENSHOT_PATH")
 mkdir -p "$SCREENSHOT_DIR"
 ABS_SCREENSHOT_PATH=$(cd "$SCREENSHOT_DIR" && pwd)/$(basename "$SCREENSHOT_PATH")
-"$AGENT_BROWSER_BIN" --session "$BROWSER_SESSION" screenshot --full "$ABS_SCREENSHOT_PATH" --json
+rm -f "$ABS_SCREENSHOT_PATH"   # a retry must not pass on an earlier attempt's image
+"$AGENT_BROWSER_BIN" --session "$BROWSER_SESSION" screenshot --full "$ABS_SCREENSHOT_PATH" --json || exit 1
 test -s "$ABS_SCREENSHOT_PATH"
 ```
 
 The absolute path avoids the CLI treating a relative multi-segment path as a
 selector. PowerShell resolves it with
-`[IO.Path]::GetFullPath($ScreenshotPath)`, creates the parent directory, then
-checks `Test-Path` and a non-zero file length.
+`[IO.Path]::GetFullPath($ScreenshotPath)`, creates the parent directory, removes
+any earlier file at that path, stops when the capture's `$LASTEXITCODE` is
+non-zero, then checks `Test-Path` and a non-zero file length.
 
 ### close
 

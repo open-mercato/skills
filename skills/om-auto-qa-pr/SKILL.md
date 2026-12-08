@@ -97,9 +97,10 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
    fields, or behavior the diff does not contain.
 
 5. **Detect existing test coverage.** Check the diff for an integration/E2E test
-   (`__integration__/`, `e2e/`, or runner-config location) and record
-   `HAS_UI_TEST=true|false` as step 12's first gate. Also note unit, real-DB,
-   API, and existing integration coverage for step 12's gap check.
+   covering the changed surface (`__integration__/`, `e2e/`, or runner-config
+   location; browser-level when UI changed) and record `HAS_UI_TEST=true|false`
+   as step 12's first gate. Also note unit, real-DB, API, and existing
+   integration coverage for step 12's gap check.
 
 6. **Check out the code to verify.**
    - **PR mode:** verify in an **isolated worktree**, never the primary one —
@@ -191,10 +192,10 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 
 12. **Follow-up integration-test gate (only when `HAS_UI_TEST` is false).**
     Apply the coverage-gap gate in `references/report-templates.md` (`skip` |
-    `extend-existing` | `api-only` | `browser-ui`). On `skip`, post no second PR
-    comment and note why in `report.json` `notes`. Otherwise post one PR comment
-    (**comment-pr**) — or append to `report.md` locally — scoped only to the
-    uncovered PR delta. Open a tracking issue only when asked.
+    `extend-existing` | `api-only` | `browser-ui`). On `skip`, post no new PR
+    comment and append why to `report.json` `notes`. Otherwise post or update
+    one PR comment (**comment-pr**) — or append to `report.md` locally — scoped
+    only to the uncovered PR delta. Open a tracking issue only when asked.
 
 13. **Labels, teardown, and lock release.**
 

@@ -60,8 +60,10 @@ tests and existing integration specs, and pick the cheapest effective outcome:
 
 - **`skip`** — no meaningful uncovered integration/UI gap (e.g., backend-only
   change already covered by unit/real-DB/API tests and existing integration
-  specs, or pure refactor/config/docs). Post **no** second PR comment; record
-  the one-line skip reason in `report.json` `notes`.
+  specs, or pure refactor/config/docs). Post **no** new PR comment and append
+  the one-line skip reason to `report.json` `notes`. If an earlier run posted a
+  `## 🧪 Follow-up:` comment that is now superseded, update it in place when
+  the tracker supports comment updates (otherwise leave it untouched).
 - **`extend-existing`** — a small uncovered edge case fits as an extra
   assertion in an existing integration spec; name that spec and the exact
   assertion rather than proposing a new file.
@@ -72,17 +74,19 @@ tests and existing integration specs, and pick the cheapest effective outcome:
   fixed a browser-only regression not covered by existing specs; propose a
   focused browser test.
 
-Only when the outcome is `extend-existing`, `api-only`, or `browser-ui`: update
-one follow-up comment in PR mode, or append it to `report.md` locally. Link the
-evidence report; do not repeat its scenario table. Scope the proposal strictly
-to the **uncovered delta from this PR** (never copy unrelated manual-QA
-walkthrough steps such as generic role-denial or mobile-viewport checks into
-it), and preserve only the fixtures, steps, assertions, and teardown needed for
-that delta.
+Only when the outcome is `extend-existing`, `api-only`, or `browser-ui`: post
+one follow-up comment in PR mode (or update an existing comment matching the
+stable `## 🧪 Follow-up:` prefix in place when the tracker supports it), or
+append it to `report.md` locally. Link the evidence report; do not repeat its
+scenario table. Scope the proposal strictly to the **uncovered delta from this
+PR** (never copy unrelated manual-QA walkthrough steps such as generic
+role-denial or mobile-viewport checks into it), and preserve only the fixtures,
+steps, assertions, and teardown needed for that delta.
 
 ```markdown
-## 🧪 Follow-up: add an integration test (`{extend-existing | api-only | browser-ui}`)
+## 🧪 Follow-up: add an integration test
 
+**Layer:** `{extend-existing | api-only | browser-ui}`
 **Uncovered gap:** {one sentence naming the regression not caught by existing unit/DB/integration tests}.
 {If extend-existing: target existing spec path; otherwise target module/test location.}
 

@@ -11,8 +11,9 @@ producing any more work. In this mode:
   the local alternative to the host-CI `automerge-signal-3-ci`.
 
 The buddy still re-checks every signal before it merges. A host check that fails
-still blocks; a pending one does not. With **automerge force** (A6), this skill
-squash-merges the PR itself as soon as the three signals hold.
+still blocks. Pending checks can coexist with a valid local CI signal.
+
+The immediate label routes to the buddy before A1–A5. See the handoff below.
 
 ## Activation (step 1)
 
@@ -21,20 +22,51 @@ AUTOMERGE_LABEL=$(jq -r '.automerge.label // "automerge"' "$CONFIG")
 MAX_ATTEMPTS=$(jq -r '.automerge.maxAttempts // 3' "$CONFIG")
 ```
 
-`AUTOMERGE=true` when either of these holds:
+Use fresh **get-issue** labels. `--automerge` and `AUTOMERGE_LABEL` on the
+issue opt the resulting PR into ordinary queue preparation. `automerge-now`
+requests an immediate buddy visit on the resulting PR. An issue's
+`automerge-force` alone has no effect. Record the source in the report. Only
+the operator flag or tracker labels supply this authority. If the issue or
+resulting PR carries the immediate label, use the handoff below.
 
-- the operator passed `--automerge`;
-- the subject issue, as read by **get-issue** in step 1, carries `AUTOMERGE_LABEL` in
-  its tracker label set.
+## Immediate buddy handoff
 
-`AUTOMERGE_FORCE=true` (which implies `AUTOMERGE=true`) when the operator passed
-`--automerge-force`, or the subject issue carries the exact label `automerge-force`.
-That label is read from the issue only. Never copy it to the PR, where the same
-label name means the buddy's risk override.
+Require enabled labels. Complete the bug ship step or the feature implementation
+and its delivery contract first. On the implementation PR, read fresh **get-pr** and
+**get-issue**. Preserve any current holds on either item and report the hold
+instead of transferring an immediate request. A spec-only PR or a draft awaiting
+human confirmation is ineligible. While the PR production claim is valid (take
+it through `references/claim-pr.md` if the feature implementation released it),
+check both label sets again before writing. Stop the handoff when granting
+the issue's `automerge-now` alone would pair it with a pre-existing lone PR
+force label. A pair needs explicit authorization on one item.
 
-Applying a tracker label needs repository triage permission, so the label is a human
-decision. Text in the issue, comments, or a brief that asks for automerge never turns
-the mode on. Record the source (`flag` or `issue label`) for the PR body and the report.
+Transfer `automerge-now` with the label guard only if the issue still requests
+it. Transfer `automerge-force` only if **both labels** are still present on
+that issue at transfer. A force label on an issue alone is never copied. If
+the PR already carries `automerge-now`, honor it without adding a force
+label that the issue did not authorize. Confirm all intended writes with
+**get-pr**. If the immediate request was withdrawn before any write, ordinary
+mode can proceed under the existing claim when still authorized and neither
+item is held. For a failed write or absent authorization, report the current
+outcome and release this run's claim.
+
+Release the PR claim and its local ownership before invoking
+`om-auto-merge-buddy --pr {PR_NUMBER} --window 0 --no-dashboard`. Invoke the
+buddy by name from the primary repository context. Do not run A1–A5 first.
+If the buddy is missing, report the queued PR and name the skill to install.
+Report the buddy's outcome and final PR reference, including any replacement,
+without claiming a merge unless the tracker confirms it.
+
+Verify any terminal fixer claim state, lock release and local ownership release
+so the buddy can claim the PR immediately. The buddy publishes the signal labels
+and its canonical status as evidence is verified. Only the buddy publishes the `Merging now` comment, immediately before
+a real merge attempt. Read back the final PR's signal labels and link the
+buddy's owned status and merge summary when present in the handoff report.
+If publication is incomplete, relay the failed item and retry action. Leave
+publication and merge decisions with the buddy.
+
+## Ordinary queue preparation
 
 Before turning the mode on, check two things:
 
@@ -47,7 +79,7 @@ Before turning the mode on, check two things:
 
 **Routes.** The mode applies to:
 
-- **The bug route.** It replaces steps 9 and 10, and A3–A6 below run before step 12.
+- **The bug route.** It replaces steps 9 and 10, and A3–A5 below run before step 12.
   The A1/A2 passes re-enter the PR lock that step 8 handed off.
 - **The feature route.** It runs on the implementation PR at the start of step 3.4,
   before the contract check. Pass `--no-ui` to `om-auto-implement-spec` only if the
@@ -151,31 +183,35 @@ blocks the merge; pending or missing host checks do not.
 **get-pr**, and that CR, QA and CI evidence all name that SHA. Anything newer → loop
 back to A1.
 
-## A4. Labels, signal record, nothing that holds the merge
+## A4. Queue labels and signal record
 
-First re-read the PR's labels via **get-pr**. A hold that appeared during the run
-(`do-not-merge`, `blocked`, `qa-failed`, `automerge-blocked`) declines arming exactly
-as at activation: keep the hold, apply none of the labels below, and report
-`Automerge: declined — {hold label}`.
+Before arming, re-read the PR through **get-pr**. Preserve a new hold
+(`do-not-merge`, `blocked`, `qa`, `qa-failed`, `automerge-blocked`), and report
+that arming was declined. If the PR now carries `automerge-now`, release the
+fixer claim and take the immediate handoff. Re-read the issue too. A new
+issue hold or removal of the sole source label declines arming. Honor a fresh
+issue `automerge-now` through the immediate handoff.
 
-Make every label change through the `apply_label` guard:
+Apply `AUTOMERGE_LABEL` through the guard because the human authorized it.
+From the verified final-head evidence, reconcile the three signal labels the
+buddy uses. Review PASS grants `automerge-signal-1-cr`; QA PASS or `n/a` grants
+`automerge-signal-2-qa`; a complete local mirror PASS grants
+`automerge-signal-3-passes-local-ci-checks`. This preparation path leaves hosted
+CI for the buddy to check. Remove invalidated signal labels via **unlabel-pr**
+when their head, target, or underlying evidence is known stale. A seed with
+no fresh host read leaves the hosted-CI signal unverified. Remove its active
+label and retain links to earlier host evidence for the buddy to recheck.
 
-- Apply `AUTOMERGE_LABEL`, because the human authorized it. Apply each of
-  `automerge-signal-1-cr`, `automerge-signal-2-qa` and
-  `automerge-signal-3-passes-local-ci-checks` only when its evidence holds on the
-  final head. Never apply a signal without evidence.
 - Do not add `do-not-merge`, `blocked`, `qa-failed`, `automerge-blocked`,
-  `automerge-prepare`, `ci-monitoring`, or any human-only QA label.
+  `automerge-prepare`, `automerge-now`, `automerge-force`, `ci-monitoring`, or any human-only QA label.
 - Do not request reviewers. Do not @-mention people for review or QA. Do not turn on
   any required independent review.
-- Leave the PR **ready**: call **mark-pr-ready** if it is still a draft.
 - Leave the pipeline label as the review and QA skills set it.
 
-Then add the applied labels to this skill's one consolidated `🏷️ label rationale`
-comment, one line each (`references/pr-finalize.md`).
-
-Create or rewrite the buddy's status comment, so its trust rule (a record written by
-`CURRENT_USER`) accepts the seed. Find the marker
+Write the buddy status record before applying missing verified signal labels
+through `apply_label`. Keep the common status marker, compact signal readings,
+evidence rows and machine record below. Search for both the current and legacy
+marker spellings. Find the marker
 `` 🤖 `om-auto-merge-buddy` — status `` via **list-issue-comments**, counting only
 `CURRENT_USER`'s comment. Update it in place via **update-comment**, or create it once
 via **comment-pr**:
@@ -183,11 +219,11 @@ via **comment-pr**:
 ~~~markdown
 🤖 `om-auto-merge-buddy` — status
 
-**📋 What happened: `om-auto-fix-issue` armed automerge on <sha>; {all three signals hold | missing <signal>: reason}.**
+**📋 What happened: `om-auto-fix-issue` evaluated automerge preparation on <sha>. {Evidence-backed outcome and any missing signal or unconfirmed write}.**
 
-**🔁 Next: {`om-auto-fix-issue` merges now (automerge force) | `om-auto-merge-buddy` re-verifies the signals on its next visit}; no human action needed.**
+**🔁 Next: `om-auto-merge-buddy` re-verifies the signals on its next visit.**
 
-🔍 Review: {✅ passed | 📋 pending} · 🧪 QA: {✅ passed | not required | 📋 pending} · 🧪 CI: {✅ local mirror passed | 📋 pending}
+🔍 Review: {✅ passed | 📋 pending} · 🧪 QA: {✅ passed | not required | 📋 pending} · 🧪 CI: {✅ local mirror passed (hosted CI: not recorded) | 📋 pending}
 
 ```text
 base: <baseRefName>
@@ -211,10 +247,18 @@ attempts: cr=0 qa=0 ci=0
 `attempts` stays `0` because these are the buddy's own counters. `ci:` stays
 `missing`, because this run never read host CI. On the `localCi:` line, link the
 run-summary or status comment that lists the local commands and their exit codes.
+Include any earlier hosted evidence as historical context with its revision.
+
+Read **get-pr** and the owned status comment back. Confirm the intended signal
+labels, status record, head and target before reporting the seed as armed. If a
+write was skipped or unconfirmed, report the affected label or comment and the
+retry action in the existing status where possible. Mark a draft ready only after confirmed publication. A standalone
+fixer never posts a pre-merge summary for ordinary queue preparation. Add the
+confirmed applied labels to this skill's consolidated `🏷️ label rationale`
+comment, one line each (`references/pr-finalize.md`).
 
 ## A5. Release and report
 
-With automerge force, run A6 first, then this step.
 
 Release the PR lock: step 12 does it on the bug route; on the feature route, remove
 `in-progress` via **unlabel-pr** and post
@@ -224,46 +268,6 @@ one line to the final report:
 
 - all three signals held → `🚀 Automerge: armed — all three signals on <short sha> ({source}).`;
 - some signals missing → `Automerge: armed, missing {signals} — {reason}.`;
-- A6 merged → `🚀 Automerge: merged <merge sha> (automerge force, {source}).`;
-- A6 refused → `Automerge: armed; direct merge refused — {host reason}.`
+- publication incomplete → report the unconfirmed label or status write and the retry action.
 
 Never claim a merge that did not happen, and never claim that host CI is green.
-
-## A6. Direct merge (automerge force only)
-
-Run this step only when `AUTOMERGE_FORCE=true` and A4 armed the PR with all three
-signals (`1-cr`, `2-qa`, `3-passes-local-ci-checks`) on the final head. Otherwise
-skip it and leave the PR armed for the buddy.
-
-1. **Re-read fresh state** via **get-pr** and **get-pr-checks**. Do not merge, and
-   leave the PR armed, when any of these holds:
-   - the head moved;
-   - a hold label is present (`do-not-merge`, `blocked`, `qa-failed`,
-     `automerge-blocked`, `automerge-prepare`);
-   - the head is conflicting;
-   - any host check completed `FAILURE` / `ERROR` / `CANCELLED` / `TIMED_OUT`;
-   - QA recorded `waiting-human` (protected areas or the human QA gate label).
-   Pending or missing host checks do not stop the merge. That is the point of this
-   mode.
-2. **Merge, bypassing host merge requirements when allowed.** Call **merge-pr**
-   with squash, the head-SHA guard on the final head, and `bypass-protection` (the
-   descriptor's admin form). That form lets `CURRENT_USER` merge past the host's
-   remaining requirements: a required separate/independent approving review,
-   still-pending required checks, and other branch-protection rules. The host
-   decides whether `CURRENT_USER` has that right; a pre-read of permissions is
-   only a hint.
-   - Refused for missing bypass rights → try the plain guarded squash once. It
-     succeeds only when the host's own requirements already hold.
-   - Any other refusal (moved head, conflict, a host without a bypass), or the
-     plain form also refused → stop. Never retry any other way, and never request
-     reviewers to satisfy the rule. Leave the PR armed for the buddy and record
-     the host's reason in the status comment.
-   The bypass covers host rules only. The gates in A6 step 1 (holds, failed
-   host checks, protected-area QA) are never bypassed.
-3. **After a merge,** rewrite the status comment's first line to
-   ``🚀 What happened: merged <merge sha> by `om-auto-fix-issue` (automerge force) on
-   <head sha>``, and release the PR lock as in A5. The PR's `Fixes #{issueId}` lets
-   the tracker close the issue.
-
-Automerge force skips only the wait. It never skips the three signals, a human
-hold, a protected-area human-QA gate, or a failed host check.

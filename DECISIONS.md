@@ -777,3 +777,11 @@ discovery mode is unchanged. The alternative was to keep static HTML in
 `om-auto-write-spec`, but that would have left two mockup generators that
 diverge. Spec prototypes get their own root (`<paths.prototypes>/specs/`) so
 discovery history and its ownership checks stay separate.
+
+## 2026-11-20 — One owner for immediate automerge
+
+Both fixers route `automerge-now` to the merge buddy after the implementation
+handoff. The buddy treats that label as queue authorization. The additional
+`automerge-force` opt-in skips human QA and protected-area classification, with
+a visible PR notice and fresh CR, CI and applicable auto-QA as the evidence
+gates. Explicit vetoes and prepare-only policy remain authoritative.

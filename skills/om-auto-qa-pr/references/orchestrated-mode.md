@@ -22,8 +22,10 @@ standalone runs never read it.
 - **Report.** End the final report with exactly one line, followed by the usual `PR:` line (the replacement's when one was opened):
 
   ```text
-  RESULT: <skill> outcome=<pass|fail|pending|blocked> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
+  RESULT: <skill> outcome=<pass|fail|pending|blocked|waiting-triage|waiting-acceptance> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
   ```
+
+  The grammar is shared with the other orchestrated skills. `waiting-triage` and `waiting-acceptance` come only from `om-auto-review-pr`'s review gate; this skill never returns them.
 
   `head` is the PR head SHA as this run leaves it. `pass` means the work this skill exists for succeeded on that head. `fail` means it ran and did not succeed, and `reason` names the top blocker. `pending` means this run pushed and CI must now run. `blocked` means an agent cannot clear the blocker: a missing credential, an architectural decision, a contract-breaking scope change, or an infra outage.
 

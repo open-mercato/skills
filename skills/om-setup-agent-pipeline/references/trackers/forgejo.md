@@ -1056,6 +1056,29 @@ fi
 jq -n --arg login "$login" --arg association "$assoc" '{login: $login, association: $association}'
 ```
 
+#### get-label-events
+`{prNumber}`, `{label}` → the complete label history of that one label on the PR, every page read, as a JSON array sorted oldest first: `[{label, action: "labeled"|"unlabeled", actor: {login, isBot}, createdAt}]`. `isBot` is `true`/`false` when the host says, else `null`. An unreadable or partial history is an error (non-zero exit), never `[]`. Consumers (the review gate in `om-review-pr`, `om-auto-review-pr`, `om-auto-merge-buddy`) use it to verify who added an acceptance label; a descriptor without this operation makes them fail closed (no acceptance). Forgejo lists label changes in the issue timeline as `type: "label"` entries; an added label has `body: "1"`, a removed one an empty body. Forgejo does not mark bot accounts, so `isBot` is `null` unless the login ends in `[bot]`.
+```bash
+fj_get_label_events() {
+  fj_num "$1" || return 1
+  case "$2" in ''|*[!A-Za-z0-9._:/-]*) return 1 ;; esac
+  r=$(fj_repo) || return 1
+  fj_list_jq "repos/$r/issues/$1/timeline" "" -ce --arg label "$2" '[.[] | select(.type == "label" and .label.name == $label) | {label: .label.name, action: (if .body == "1" then "labeled" else "unlabeled" end), actor: {login: (.user.login // ""), isBot: (if ((.user.login // "") | endswith("[bot]")) then true else null end)}, createdAt: .created_at}] | sort_by(.createdAt)'   # label-events normalizer
+}
+fj_get_label_events "{prNumber}" "{label}"
+```
+
+#### get-collaborator-permission
+`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`. Forgejo reports `owner`, `admin`, `write`, `read` or `none`; `owner` maps to `admin`. Forgejo has no `maintain` or `triage` level. **The endpoint answers only a repository admin or the user being asked about**, so the descriptor's token must belong to a repository admin; otherwise every other login's read fails, and with `prTriage.coreTeamFile: null` every author and labeler is treated as external (fail closed). Use a core team file when the token cannot be an admin.
+```bash
+fj_get_collaborator_permission() {
+  case "$1" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  r=$(fj_repo) || return 1
+  fj_get "repos/$r/collaborators/$1/permission" -ce --arg login "$1" '.permission as $p | if ($p | type) != "string" then error("unreadable permission") else {login: $login, permission: ({"owner": "admin", "admin": "admin", "write": "write", "read": "read", "none": "none"}[$p] // error("unknown permission"))} end'   # permission normalizer
+}
+fj_get_collaborator_permission "{login}"
+```
+
 #### checkout-pr
 `{prNumber}` → the PR head available locally. Forgejo publishes every PR head, fork PRs included, as `refs/pull/<n>/head` on the base repository. Here `origin` must be the Forgejo remote.
 ```bash
@@ -1104,7 +1127,7 @@ The merge endpoint answers with an empty body, so the read-back is the proof. Su
 - a 405: required checks or approvals unmet, squash disallowed by the repository settings, or Forgejo still recomputing mergeability right after a change to either branch. Re-read **get-pr** and retry once before surfacing it;
 - a 409: the head moved.
 
-`head_commit_id` is the head-SHA guard. `bypass-protection` adds `force_merge: true`, which skips branch-protection checks for a repository admin. Without admin rights the 405 stands, and the merge is refused; a caller whose documented flow allows it (automerge force) may retry once with the plain guarded form above (no `force_merge`), never any other way:
+`head_commit_id` is the head-SHA guard. `bypass-protection` adds `force_merge: true`, which skips branch-protection checks for a repository admin. Without admin rights the 405 stands, and the merge is refused; a caller whose documented flow allows it (an immediate buddy visit) may retry once with the plain guarded form above (no `force_merge`), never any other way:
 ```bash
 jq -n --arg sha "<headRefOid>" '{Do: "squash", head_commit_id: $sha, force_merge: true}' \
   | fj_write POST "repos/$(fj_repo)/pulls/{prNumber}/merge" >/dev/null || exit 1   # bypass-protection
@@ -1316,6 +1339,8 @@ fj_rerun {runId}
 
 #### approve-pending-runs
 Head SHA → release workflow runs held for maintainer approval. Forgejo can hold runs from fork or first-time contributors until a maintainer approves them, but this descriptor documents no API endpoint for that approval, so the operation does not guess one: it prints `APPROVAL_UNAVAILABLE` and exits 3. The caller records the PR as waiting on a maintainer to approve its runs from the web UI and moves on. Replace the body in the repository's committed copy when your Forgejo version exposes an approval endpoint.
+
+**Reviewed-SHA binding:** `unavailable` — there is no programmatic approval to bind. A committed copy that adds one declares `sha-bound` only when the endpoint approves a run id created for `{headSha}`.
 ```bash
 echo "APPROVAL_UNAVAILABLE {headSha}"
 exit 3

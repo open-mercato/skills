@@ -369,6 +369,12 @@ Delegate to GitHub **get-pr-files**.
 #### get-pr-author-association
 Delegate to GitHub **get-pr-author-association**.
 
+#### get-label-events
+Delegate to GitHub **get-label-events** (PR label history lives on the code host).
+
+#### get-collaborator-permission
+Delegate to GitHub **get-collaborator-permission** (repository permission lives on the code host).
+
 #### checkout-pr
 Delegate to GitHub **checkout-pr**.
 
@@ -409,6 +415,8 @@ Delegate to GitHub **rerun-failed**.
 
 #### approve-pending-runs
 Delegate to GitHub **approve-pending-runs**.
+
+**Reviewed-SHA binding:** `sha-bound` — inherited from the GitHub operation it delegates to.
 
 #### watch-run
 Delegate to GitHub **watch-run**.

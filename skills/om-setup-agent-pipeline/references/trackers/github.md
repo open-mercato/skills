@@ -580,6 +580,30 @@ gh api "repos/{owner}/{repo}/pulls/{prNumber}" --jq '{login: .user.login, associ
   else "none" end)}'
 ```
 
+#### get-label-events
+`{prNumber}`, `{label}` → the complete label history of that one label on the PR, every page read, as a JSON array sorted oldest first: `[{label, action: "labeled"|"unlabeled", actor: {login, isBot}, createdAt}]`. `isBot` is `true`/`false` when the host says, else `null`. An unreadable or partial history is an error (non-zero exit), never `[]`. Consumers (the review gate in `om-review-pr`, `om-auto-review-pr`, `om-auto-merge-buddy`) use it to verify who added an acceptance label; a descriptor without this operation makes them fail closed (no acceptance).
+```bash
+gh_get_label_events() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  case "$2" in ''|*[!A-Za-z0-9._:/-]*) return 1 ;; esac
+  label_pages=$(gh api --paginate --slurp "repos/$(tracker_repo)/issues/$1/events?per_page=100") || return 1
+  printf '%s' "$label_pages" | jq -ce --arg label "$2" 'if type == "array" and all(.[]; type == "array") then [.[][] | select((.event == "labeled" or .event == "unlabeled") and .label.name == $label) | {label: .label.name, action: .event, actor: {login: (.actor.login // ""), isBot: (if .actor.type == null then null else .actor.type == "Bot" end)}, createdAt: .created_at}] | sort_by(.createdAt) else error("unreadable label history") end'   # label-events normalizer
+}
+gh_get_label_events "{prNumber}" "{label}"
+```
+
+#### get-collaborator-permission
+`{login}` → `{login, permission}` for that account on this repository, `permission` normalized to `admin`, `maintain`, `write`, `triage`, `read` or `none`. A failed or ambiguous read is an error (non-zero exit), never a guessed level. Consumers treat an error as "not core" (fail closed). Used by the review gate only when `prTriage.coreTeamFile` is `null`.
+```bash
+gh_get_collaborator_permission() {
+  case "$1" in ''|*[!A-Za-z0-9-]*) return 1 ;; esac
+  perm_json=$(gh api "repos/$(tracker_repo)/collaborators/$1/permission") || return 1
+  printf '%s' "$perm_json" | jq -ce --arg login "$1" '{"admin": "admin", "maintain": "maintain", "write": "write", "triage": "triage", "read": "read", "none": "none"} as $known | (if (.role_name | type) == "string" and $known[.role_name] != null then .role_name else .permission end) as $p | if ($p | type) != "string" then error("unreadable permission") else {login: $login, permission: ($known[$p] // error("unknown permission"))} end'   # permission normalizer
+}
+gh_get_collaborator_permission "{login}"
+```
+GitHub's `role_name` distinguishes `maintain` and `triage`; the legacy `permission` field folds them into `write` and `read`. An organization custom repository role reports its own name in `role_name`, so the read falls back to the base level in `permission`. Bot accounts (`*[bot]`) are not looked up: consumers rule them out before the permission check.
+
 #### checkout-pr
 `{prNumber}` → the PR's head available locally (needed for cross-repository fork PRs where the head branch cannot be fetched from `origin`).
 ```bash
@@ -600,7 +624,19 @@ GitHub rejects self-approval (reviewing your own PR); surface that instead of wo
 gh pr merge {prNumber} --squash
 gh pr merge {prNumber} --squash --match-head-commit "<headRefOid>" --admin   # head-SHA guard + bypass-protection
 ```
-`--match-head-commit` refuses the merge when a newer commit landed after the caller's gate. `--admin` bypasses branch-protection requirements and needs admin rights on the repository. Without those rights GitHub refuses the merge; surface the refusal. The only permitted retry is one plain guarded squash (`--match-head-commit` without `--admin`) when the caller's documented flow allows it (automerge force); it succeeds only when the host's own requirements already hold. Never retry any other way.
+`--match-head-commit` refuses the merge when a newer commit landed after the caller's gate.
+`--admin` requests a bypass as the authenticated actor. The actor must have
+bypass rights for the applicable repository branch protection and rulesets.
+A repository ruleset can grant bypass to selected roles, teams or GitHub Apps.
+An installation token acts as the app, even when an administrator launched the
+run. Use the verified configured merge actor and surface GitHub's reason if
+it refuses. Consult [GitHub's ruleset bypass documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
+The only permitted retry is one plain guarded squash (`--match-head-commit`
+without `--admin`) after a missing-bypass-permission refusal when the caller's
+documented flow allows it and the host's requirements can hold. A refusal that
+identifies an outstanding required review must be surfaced as a host review
+blocker for the caller. A fresh guarded attempt after a verified change in the
+blocking facts is evaluated under the caller's normal finish gates.
 
 #### mark-pr-ready
 Promote a draft PR.
@@ -664,12 +700,26 @@ gh run rerun {runId} --failed
 ```
 
 #### approve-pending-runs
-Head SHA → approve every workflow run on that commit that is waiting for maintainer approval (`conclusion` `action_required` — GitHub holds runs from first-time or outside contributors until a maintainer approves them). Prints the approved run ids; an empty result means nothing was waiting. Approving lets the contributor's workflow code run with this repository's CI, so callers approve only on a PR a human has authorized for automation (e.g. an `automerge` label) and read the diff's workflow changes first.
+Head SHA → approve every workflow run on that commit that is waiting for maintainer approval (`conclusion` `action_required` — GitHub holds runs from first-time or outside contributors until a maintainer approves them). Prints the approved run ids. An empty result with exit status 0 means nothing was waiting. A listing or approval failure returns nonzero even when some approvals succeeded. Approving lets the contributor's workflow code run with this repository's CI, so callers approve only on a PR a human has authorized for automation (an `automerge` label, or the repository's `ci.approveHeldRunsOnReview` opt-in on a head `om-auto-review-pr` has just reviewed) and read the diff's workflow changes first.
+
+**Reviewed-SHA binding:** `sha-bound` — every approval names a run id GitHub created for `{headSha}`, and the listing re-checks each run's `head_sha`, so a push made after the caller's head check gets new runs that stay held. `om-auto-review-pr` releases automatically only through operations that declare `sha-bound`.
 ```bash
-gh api "repos/{owner}/{repo}/actions/runs?head_sha={headSha}&status=action_required&per_page=100" \
-  --jq '.workflow_runs[].id' | while read -r run; do
-  gh api -X POST "repos/{owner}/{repo}/actions/runs/$run/approve" >/dev/null && echo "$run"
-done
+(
+  runs=$(gh api --paginate "repos/{owner}/{repo}/actions/runs?head_sha={headSha}&status=action_required&per_page=100" \
+    --jq '.workflow_runs[] | select(.head_sha == "{headSha}") | .id') || exit 1
+  failed=0
+  while IFS= read -r run; do
+    [ -n "$run" ] || continue
+    if gh api -X POST "repos/{owner}/{repo}/actions/runs/$run/approve" >/dev/null; then
+      printf '%s\n' "$run"
+    else
+      failed=1
+    fi
+  done <<EOF
+$runs
+EOF
+  exit "$failed"
+)
 ```
 
 #### watch-run

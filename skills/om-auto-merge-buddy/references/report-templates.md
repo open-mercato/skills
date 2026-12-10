@@ -28,7 +28,9 @@ and updated on retries, never posted for prepare-only items.
 
 **{🔁|⚠️} Next: {exact action, owner and time/trigger; say when no human action is needed}.**
 
-🔍 Review: {✅ passed | ❌ failed | 📋 pending | not recorded} · 🧪 QA: {✅ passed | not required | ❌ failed | 📋 pending | not recorded} · 🧪 CI: {✅ passed | ❌ failed | 📋 N pending | baseline failures waived | not recorded}
+🔍 Review: {✅ passed | ❌ failed | 📋 pending | not recorded} · 🧪 QA: {✅ passed | not required | ❌ failed | 📋 pending | not recorded} · 🧪 CI: {✅ passed | ❌ failed | 📋 N pending | ✅ local mirror passed (hosted CI: <actual state>) | baseline failures waived | not recorded}
+
+{When both labels hold, place the notice from `references/automerge-now.md` here.}
 
 <details>
 <summary>📋 Evidence and policy details</summary>
@@ -47,12 +49,14 @@ and updated on retries, never posted for prepare-only items.
 **QA approval routing:** <automatic | human>; source <config | CLI | default>, current head, assessed UTC
 **Independent review:** {skipped | required — evidence link or missing reason}; source {config | CLI | default}, head <sha>, run <RUN_ID>, assessed <UTC>
 **Risk checks:** {enforced | skipped — operator `--force`, run <RUN_ID>}
+{Record the approval policy and its run/head/target provenance.}
 **CI baseline policy:** {strict | skip-proven-baseline-errors — operator `--skip-pre-existing-ci-errors`, run <RUN_ID>}
 
 🏷️ **Signal evidence** — one line per signal with its emoji and a full sentence:
 - ✅|❌|📋 `automerge-signal-1-cr` — {Approved by `om-auto-review-pr` on <sha> ([review](url)) | required independent human review also present on <sha> | missing: why}.
 - ✅|❌|📋 `automerge-signal-2-qa` — {QA not required (`skip-qa`) | self-QA passed on <sha> ([evidence](url)) | trusted completed QA PASS on unchanged head ([report](url)), coverage notes retained | human sign-off present | waiting for a human QA reviewer because the PR is risk-high}.
 - ✅|❌|📋 `automerge-signal-3-ci` — {All N checks green on <sha> | remaining checks pass; <k> exact-target baseline failures waived ([proof](url)) | <k> checks still running ([checks](url)) | <check> failing: cause}.
+- ✅|❌|📋 `automerge-signal-3-passes-local-ci-checks` — {All N local CI commands passed on <sha> ([run](url)); host checks: N pending, none failed | invalidated: <check> failed on host}. Include this line when local CI evidence was evaluated. If hosted CI supplies the active label, retain any still-valid local evidence as supporting detail.
 
 {📋 Entrance reconciliation: each signal’s evidence revision → current head, inspected delta, affected tested scope, retain/carry-forward/invalidate decision, reason and next action; link source evidence and the comparison.}
 {📋 On the first visit only: the initial signals derived from the PR's existing state (`references/signals.md` → Bootstrap).}
@@ -81,6 +85,7 @@ head: …
 cr: …
 qa: …
 ci: …
+localCi: <pass|fail|missing> …
 attempts: cr=… qa=… ci=…
 ```
 </details>
@@ -183,13 +188,16 @@ function formatStatusReason({ reason, nextAction, head, signals = {} }) {
       ? `${nextAction} No human action needed.`
       : 'Automation must reconcile whether human action is required before continuing.'
   const signal = (name, value) => `${name}: ${value === 'pass' ? '✅ passed' : value === 'fail' ? '❌ failed' : value === 'pending' ? '📋 pending' : value ?? 'not recorded'}`
+  const ci = signals.localCi === 'pass' && ['pending', 'missing', undefined].includes(signals.ci)
+    ? `🧪 CI: ✅ local mirror passed (hosted CI: ${signals.ci ?? 'not recorded'})`
+    : signal('🧪 CI', signals.ci)
   return [
     `**${human === true ? '⚠️' : '📋'} What happened: ${reason.summary}**`,
     '',
     `**${human === false ? '🔁' : '⚠️'} Next: ${next}**`,
     reason.actionUrl ? `Action: ${reason.actionUrl}` : null,
     '',
-    [signal('🔍 Review', signals.cr), signal('🧪 QA', signals.qa), signal('🧪 CI', signals.ci)].join(' · '),
+    [signal('🔍 Review', signals.cr), signal('🧪 QA', signals.qa === 'n/a' ? 'not required' : signals.qa), ci].join(' · '),
     '',
     '<details>',
     '<summary>📋 Evidence and policy details</summary>',

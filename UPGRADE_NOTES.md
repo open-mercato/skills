@@ -29,6 +29,235 @@ Refresh `om-harness`, `om-setup-agent-harness`, `om-fix-issue`, `om-implement-fe
 
 For Codex, regenerate review packets and fresh-host attestations as envelope version 2; do not relabel a Claude artifact. Pass the same resolved `--host` to capture, preparation, and council review. Capture binds the host for stage. Test a bound fresh review and stage in a disposable fixture, not just adapter probes. The Codex host pass is separate from any Codex advisor and never satisfies provider policy. These requirements supersede the historical Claude-only descriptions below.
 
+## 2026-11-28: Opt-in review gate — triage and human acceptance before review
+
+**Additive; nothing changes until you opt in.** An unchanged version-1
+`.ai/agentic.config.json` (no `prTriage`, or only `ciScopeFile`,
+`areaLabelPrefix`, `acceptanceLabel`) keeps today's behavior:
+`om-review-pr` runs `om-triage-pr` inline when triage is missing,
+`om-auto-review-pr` claims and reviews as before, `om-triage-pr` adds no
+new label, and the merge buddy finishes as before. This holds on an older
+`.ai/trackers/*.md` too, as far as it can be done safely: without
+**get-collaborator-permission**, `om-review-pr`'s merge gate counts only a
+repository `owner` (from **get-pr-author-association**) as core. `member`
+and `collaborator` can lack write access, so those authors stay in
+`review` with a "refresh the tracker descriptor" message until you re-sync
+`.ai/trackers/<tracker>.md`. An external PR still needs a verifiable
+acceptance (**get-label-events**), as before.
+
+**Opting in.** Set `prTriage.reviewGate: true`, or configure any of
+`acceptedLabel`, `triagedLabel`, `coreTeamFile` or `trustedBots` (an
+explicit `reviewGate: false` turns it off again). Then review does not
+start until:
+
+1. **Triaged:** the PR carries `prTriage.triagedLabel` (default `triaged`)
+   and a trusted `om-triage-pr` comment's `CI-Triage-Head:` equals the
+   current head. `om-triage-pr` adds the label with a complete triage and
+   removes only that label when triage is incomplete; a workflow should
+   remove it on every push. Both `om-review-pr` and `om-auto-review-pr` run
+   `om-triage-pr` themselves first when the head is not triaged, then check
+   again, so chained runs never dead-end.
+2. **Accepted (external authors only):** `prTriage.acceptedLabel` (default
+   `human-triage-accepted`) was added by a human core maintainer, verified
+   through the label history. Bots and `trustedBots` never count; a
+   maintainer who accepts and then reviews in their own session does.
+
+An opted-in example (open-mercato's):
+
+```json
+"prTriage": {
+  "acceptanceLabel": "needs-triage",
+  "acceptedLabel": "human-triage-accepted",
+  "triagedLabel": "triaged",
+  "coreTeamFile": ".github/core-team.json",
+  "trustedBots": ["open-mercato-maintenance[bot]", "open-mercato-assistant[bot]", "dependabot[bot]"]
+}
+```
+
+With the gate on, the defaults are `acceptanceLabel: "needs-triage"`,
+`triagedLabel: "triaged"` and `coreTeamFile: ".github/core-team.json"`;
+with it off they stay `null` (permission-based core check, no acceptance
+draft, no triaged label).
+
+**Before you opt in:**
+
+- **Refresh tracker descriptors.** Re-sync `.ai/trackers/<tracker>.md`
+  from the shipped template (or run `om-apply-upgrade-notes`). It adds
+  **get-label-events** (who added a label, complete history) and
+  **get-collaborator-permission** (normalized repository permission) for
+  GitHub, GitLab and Forgejo; Linear and Jira delegate both to GitHub. An
+  older descriptor without them fails closed: external PRs are never
+  accepted and the skipped report says "tracker descriptor too old".
+- Create the `triaged`, `human-triage-accepted` and (if used)
+  `needs-triage` labels, then run `om-triage-pr --open` once so open PRs
+  get the triaged label.
+- Add the core team file on the base branch: a JSON array of logins, or an
+  object with a `logins` or `members` array (for example
+  `{"source": "...", "updated": "...", "logins": ["alice"]}`). When set it
+  is the only source, logins compared case-insensitively; a missing or
+  unreadable file makes every author external. Or set
+  `coreTeamFile: null` to use `write`/`maintain`/`admin` permission.
+- **Your automation account's own PRs** need acceptance unless the account
+  is in the core team file (or has write access when `coreTeamFile` is
+  `null`) or in `prTriage.trustedBots`.
+- `trustedBots` entries must end in `[bot]`, match only bot accounts
+  (`app/<slug>` authors are read as `<slug>[bot]`), and still need triage
+  and a human core approval before `merge-queue`.
+- **A generic `needs-triage` label already in use?** Point
+  `acceptanceLabel` at a dedicated label: every PR carrying it gets an
+  acceptance draft and an external PR carrying it stays out of
+  `merge-queue` until a valid acceptance exists. A valid human core
+  acceptance satisfies the merge gate even if the marker is still on the
+  PR; the open-mercato workflow removes the marker on a valid acceptance.
+- The three gate labels can never be a protected label (`qa`, configured
+  `labels.pipeline`, `qaGateLabel`, `qaReadyLabel`, human verdict, batch,
+  approved-design or automerge labels); the config load stops before any
+  tracker access when one collides.
+- Under `--orchestrated` a gate miss returns `outcome=waiting-triage` or
+  `outcome=waiting-acceptance`; `om-auto-merge-buddy` waits and revisits
+  (no `automerge-blocked`, no attempt) and re-checks acceptance before it
+  merges, so a removed acceptance label on the same head stops the merge.
+
+**Label rename with a bridge.** `human-triage-accepted` replaces
+`accepted`. For this release cycle both count, with the same human and
+core provenance checks, in the review gate and in `om-review-pr`'s merge
+gate. **Release 1.4.0 removes the legacy `accepted` label**: relabel open
+accepted PRs with `human-triage-accepted` before upgrading to it.
+
+## 2026-11-26: PR routing with `om-triage-pr` and `om-review-pr`
+
+Additive; existing skills and their labels are unchanged.
+
+- New skill `om-triage-pr` sets category, priority, risk, the QA lane (the
+  same `humanQaPolicy` rules `om-auto-review-pr` uses) and, with
+  `prTriage.ciScopeFile`, CI level and area labels from that file. It is
+  raise-only and writes one comment per PR whose last line is
+  `CI-Triage-Head: <sha>`; a CI check can require that line from a trusted
+  identity on the current head.
+- New skill `om-review-pr` gives the merge decision without an autofix loop:
+  the `om-code-review` checklist, hosted CI on the head instead of the local
+  validation gate, approve or request changes, raise-only routing labels,
+  and `merge-queue` only when every gate holds. Resolves `baseBranch: "auto"`
+  through the tracker before target filtering, inspects atomic claims without
+  acquiring them, and requires current-head QA evidence and CI for the final
+  routing labels (including raises made by delegated triage). Human QA vetoes
+  and other reviewers' outstanding changes requests remain holds.
+- Optional config object `prTriage` (`ciScopeFile`, `areaLabelPrefix`,
+  `acceptanceLabel`). Without it, triage sets no CI label and drafts no
+  acceptance. Create the level and area labels your scope file names before
+  pointing `ciScopeFile` at it, and list the login triage posts as in
+  `humanQaPolicy.trustedTriageAuthors` when it is not the automation
+  identity.
+
+## 2026-11-25 — Batch QA: a batch-check lane and `om-qa-batch`
+
+Additive; nothing changes until a project opts in.
+
+- `humanQaPolicy.batchCheckLabel` (default `null`) and `humanQaPolicy.batchPaths`
+  (default `[]`) add a batch lane to `om-auto-review-pr` triage: work a human
+  should look at after merge, in the next batch, gets the label next to
+  `needs-qa` and is never held back from merging. With the label set, rules
+  3.8 (hard-to-automate interactions) and 3.9 (UI file safety net) move from
+  the human lane to the batch lane, and `whenUnsure: "batch"` becomes valid.
+  Create the label in the tracker before enabling it.
+- New skill `om-qa-batch` and optional config object `qaBatch` (batch branch
+  prefix, verified-batch tag prefix, project smoke file, in-progress, bug and
+  blocker labels, automatic QA evidence labels, trusted `testers` logins).
+  Create the in-progress,
+  bug and blocker labels you configure; the defaults are `qa-in-progress`,
+  `bug` and `qa-blocker`.
+- Batch write actions retain the collection's action-scoped atomic claim
+  and one label-rationale comment. The tester's separate in-progress label
+  remains while testing; disabled or unverifiable claim labels block writes.
+  `--range` and `--since` stay read-only. Human verdict safeguards are unchanged.
+- The classifier keeps unresolved failed QA and stale/unverified approvals in
+  must-test. Its optional normalized `qaApproval` input carries the qualifying
+  grant's tested head and whether it came from a human; an arbitrary comment
+  containing a SHA never proves coverage. Malformed triage records are ignored.
+- Consumers that parse the `qa-triage v1` block may now see `lane: "batch"`,
+  which means the auto lane plus the batch-check label.
+
+## 2026-11-23 — Preserve legacy Merge Buddy scheduler checkpoints
+
+Update `om-auto-merge-buddy` through the normal shared-skill installer before
+resuming older `.ai/meta/merge-buddy.json` checkpoints. Version-1 records accept
+UTC `Z` and `+00:00` timestamps, including microseconds, without rewriting
+process-start reservation identity. Known legacy plan/reason/scheduling fields
+are recovered while attempts, findings, evidence and protected approvals remain
+intact. Missing work times stay unknown; old object-valued readiness policies
+are retained as history and require fresh gate verification.
+
+The migration is idempotent and requires no reset or manual state deletion.
+Unsupported parseable shapes stop with the original state preserved; malformed
+reservations and foreign repository/user/version state still block recovery.
+Keep the existing transaction lock, backup/quarantine and positive owner/delegated
+process liveness checks. Historical plan completion never authorizes a merge.
+
+## 2026-11-20 — Immediate automerge is label-driven
+
+- Create `automerge-now` in the tracker and update both fixers and the merge buddy
+  together. Replace uses of the removed `--automerge-force` flag with the
+  `automerge-now` label on the issue or PR. Audit old PRs and issues carrying
+  `automerge-force` before adding the new label, because the pair deliberately
+  changes approval policy. A lone issue force label grants no authority.
+- The buddy owns the merge. The label pair posts an audit notice and uses
+  automated CR, real CI (local or hosted), and auto-QA when required. Explicit
+  vetoes and prepare-only policy still apply. The fixers' `--automerge` flag
+  still prepares and queues a PR.
+- Keep `automerge-signal-3-passes-local-ci-checks` in `labels.meta`. A complete
+  local `validation.commands` run can satisfy CI while host checks are pending.
+  Current host failures invalidate it. Sync the SDLC and tracker documentation
+  if locally installed copies describe the old direct merge route.
+- A human QA verdict drops `needs-qa` while retaining its QA requirement
+  and any explicit veto. Auto-QA findings return to review/autofix.
+
+## 2026-11-19 — Opt-in release of held CI during review
+
+`om-auto-review-pr` can now release CI that the code host holds for fork or
+first-time contributors (GitHub `action_required` workflow runs), so a reviewed
+PR gets CI results without a separate manual approval. It is **off by default**:
+add `"approveHeldRunsOnReview": true` under `ci` in `.ai/agentic.config.json` to
+enable it. With it on, the skill releases runs only after reviewing the diff, only
+for that exact head SHA, and never when the diff touches CI, build, dependency or
+tooling definitions; it uses the existing **approve-pending-runs** operation,
+and only when the tracker descriptor declares that operation
+`Reviewed-SHA binding: sha-bound`. The decision runs through the bundled
+`om-auto-review-pr/scripts/held-ci-gate.mjs` helper. GitHub (and Jira/Linear,
+which delegate to it) is `sha-bound`; GitLab's merge-request pipeline trigger
+cannot be bound to a SHA and is `not-sha-bound`, and Forgejo is `unavailable`,
+so both stay manual. Re-sync `.ai/trackers/*.md` to pick up the declarations —
+an installed descriptor without one is treated as unbound and never released
+automatically. The GitHub command now also re-checks each listed run's
+`head_sha` before approving it. Repositories that leave the key unset see no
+behavior change.
+
+## 2026-11-19 — Optional narrower QA gate label
+
+Two optional config keys let a repository keep `needs-qa` for automatic QA and
+reserve the merge gate for changes that need a human tester:
+`qaGateLabel` (default `"needs-qa"`, so nothing changes unless you set it) and
+`qaReadyLabel` (default `null`). With `qaGateLabel` set to, for example,
+`needs-human-qa`, `om-auto-merge-buddy` and `om-auto-review-pr` apply that
+label to protected and human-only PRs, and the merge skills block only on it.
+Create the labels before enabling the keys. `qaReadyLabel` is owned by the
+repository, typically a workflow that adds it once a gated PR has an approving
+review, green CI and no conflicts, and removes it on every push.
+
+## 2026-11-09 — Serialize housekeeping writes per issue
+
+Refresh `om-auto-manage-issues` to acquire a short per-issue ownership claim for
+labels, body changes and comments. Scanning, analysis, dry runs and unchanged
+issues remain read-only. Re-read the issue and every comment after acquisition,
+then recompute the delta so a previous winner's changes are not repeated. Release
+on every exit and before delegated spec authoring; linking its result takes a
+fresh short claim. Existing assignees, human holds and foreign claims remain
+protected. Use the atomic Git-host descriptors introduced with issue #127. Git-host writes
+require authenticated repository-write transport and a verified `in-progress`
+label; disabled/missing claim labels and permission/missing-operation failures
+block writes instead of selecting fallback.
+Linear/Jira issues retain explicit comment election and its documented visibility
+limits. No new tracker operations or configuration keys are introduced.
+
 ## Merge queue startup recovery
 
 Refresh `om-auto-merge-buddy` to enable a startup sweep of stalled claims,

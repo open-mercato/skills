@@ -16,16 +16,18 @@ const stages = read('skills/om-auto-merge-buddy/references/stages.md')
 const fork = read('skills/om-auto-review-pr/references/fork-pr-flow.md')
 const start = window.match(/```bash\n([\s\S]*?)\n```/)[1]
 
-for (const [minutes, now, reserve, expected] of [
+for (const [minutes, now, reserve, expected, visitKind = ''] of [
   [0, 1000, 600, 0],
   [0, 100000, 300, 0],
   [120, 1000, 600, 0],
   [120, 1600, 600, 1],
   [120, 1600, 300, 0],
   [120, 2001, 300, 1],
+  [120, 2001, 300, 0, 'admitted-two-label-stage'],
+  [120, 2001, 300, 1, 'ordinary-stage'],
 ]) {
   const result = spawnSync('bash', ['-eu'], {
-    input: `${start}\nmerge_buddy_can_start ${now} ${reserve}\n`,
+    input: `${start}\nmerge_buddy_can_start ${now} ${reserve} "${visitKind}"\n`,
     env: { ...process.env, WINDOW_MINUTES: String(minutes), DEADLINE: '2000' },
     encoding: 'utf8',
   })
@@ -33,7 +35,7 @@ for (const [minutes, now, reserve, expected] of [
   assert.equal(result.status, expected, `${minutes}-minute window, now=${now}, reserve=${reserve}: ${result.stderr}`)
 }
 assert.match(skill, /zero window takes one snapshot[\s\S]*?each entry once/)
-assert.match(window, /do not refresh or poll after the snapshot is visited/)
+assert.match(window, /take no new queue snapshot and do no queue-level idle polling/)
 console.log('PASS: shipped deadline predicate runs a zero-window pass and enforces positive-window reserves')
 
 function recordFields(document) {
@@ -41,8 +43,44 @@ function recordFields(document) {
   assert.ok(record, 'Signal record must carry its evaluation target')
   return record[1].split('\n').map(line => line.split(':')[0])
 }
-assert.deepEqual(recordFields(signals), ['base', 'riskChecks', 'ciPolicy', 'ciTarget', 'head', 'cr', 'qa', 'ci', 'attempts'])
+assert.deepEqual(recordFields(signals), ['base', 'riskChecks', 'ciPolicy', 'ciTarget', 'head', 'cr', 'qa', 'ci', 'localCi', 'attempts'])
+assert.match(signals, /Local-CI alternative[\s\S]*?no host check on the current head completed `FAILURE`/)
+assert.match(signals, /A failed host check invalidates the alternative/)
 assert.deepEqual(recordFields(status), recordFields(signals), 'Written status and consumed signal schema must agree')
+
+const publicationCode = signals.match(/```javascript\n([\s\S]*?)\n```/)[1]
+const signalLabelsFor = runInNewContext(`${publicationCode}\nsignalLabelsFor`)
+const crSignal = 'automerge-signal-1-cr'
+const qaSignal = 'automerge-signal-2-qa'
+const hostSignal = 'automerge-signal-3-ci'
+const localSignal = 'automerge-signal-3-passes-local-ci-checks'
+for (const [facts, expected] of [
+  [{}, []],
+  [{ cr: 'pass', qa: 'missing', ci: 'pending' }, [crSignal]],
+  [{ cr: 'pass', qa: 'n/a', ci: 'approval-held', localCi: 'pass' }, [crSignal, qaSignal]],
+  [{ cr: 'pass', qa: 'pass', ci: 'pending', localCi: 'pass' }, [crSignal, qaSignal, localSignal]],
+  [{ cr: 'pass', qa: 'pass', ci: 'pass', localCi: 'pass' }, [crSignal, qaSignal, hostSignal]],
+  [{ cr: 'missing', qa: 'waiting-human', ci: 'fail', localCi: 'pass' }, []],
+]) {
+  assert.deepEqual(Array.from(signalLabelsFor(facts)), expected, 'Publish every verified signal with one active CI source')
+}
+assert.match(read('skills/om-auto-merge-buddy/references/reconcile.md'), /restoring any missing label backed by\s+current evidence/)
+assert.match(stages, /After every usable result[\s\S]*?publish the verified labels and status[\s\S]*?before launching another stage or parking/)
+assert.match(signals, /Read \*\*get-pr\*\* and the same status comment back[\s\S]*?exact signal\s+label set/)
+assert.match(signals, /Do not report readiness, post the `Merging now` comment, or merge\s+until publication is confirmed/)
+assert.match(fork, /Exclude `qa-approved`[\s\S]*?all `automerge-signal-\*` labels from transfer/)
+assert.match(read('skills/om-auto-merge-buddy/references/claim-pr.md'), /A verified terminal candidate with\s+`Claim-State: released` or `Claim-State: withdrawn` never starts that wait/)
+assert.match(window, /A targeted immediate visit reconciles once even if a saved next-check time\s+is in the future or a prior run reported readiness/)
+
+const fixerModes = ['om-auto-fix-issue', 'om-auto-fix-pr'].map(name => read(`skills/${name}/references/automerge-mode.md`))
+const seedTemplates = fixerModes.map(mode => mode.match(/~~~markdown\n(🤖 `om-auto-merge-buddy` — status[\s\S]*?)\n~~~/)[1])
+for (const [index, mode] of fixerModes.entries()) {
+  assert.deepEqual(recordFields(seedTemplates[index]), recordFields(signals), 'Fixer seeds preserve the canonical signal record')
+  assert.match(mode, /The buddy publishes the signal labels\s+and its canonical status[\s\S]*?Only the buddy publishes the `Merging now` comment/)
+  assert.match(mode, /Read \*\*get-pr\*\* and the owned status comment back[\s\S]*?Mark a draft ready only after confirmed publication/)
+}
+assert.equal(seedTemplates[0].replace('om-auto-fix-issue', 'om-auto-fix-pr'), seedTemplates[1], 'Both fixers seed the same status format')
+
 assert.match(signals, /missing or different `base` invalidates all three signals, even when the head is unchanged/)
 assert.match(signals, /Older records without `base` are re-evaluated once/)
 assert.match(stages, /target must still equal `base`/)
@@ -59,16 +97,18 @@ assert.match(window, /Without new evidence, keep them waiting without running a 
 assert.match(window, /Waiting-human PRs alone do not keep the polling loop alive/)
 console.log('PASS: fresh QA evidence is revisited without a label mutation or repeated QA attempts')
 
-const steps = [...fork.matchAll(/^(\d+)\. (.*)$/gm)].map(match => match[2])
-const create = steps.findIndex(step => /Open a replacement PR/.test(step))
-const handoff = steps.findIndex(step => /move any tracked run handoff/.test(step))
-const close = steps.findIndex(step => /Close the original PR/.test(step))
-assert.ok(create >= 0 && handoff > create && close > handoff, 'Create replacement before writing its number into tracked metadata, close original last')
-assert.match(steps[create], /capture its number and URL/)
-assert.match(steps[handoff], /commit and push[\s\S]*re-review the final replacement head/)
-assert.match(steps[close], /final replacement head is approved/)
-assert.doesNotMatch(fork, /Move the handoff\s+to the replacement before pushing/)
-console.log('PASS: replacement-number creation precedes handoff migration and final-head approval precedes closing the original')
+assert.match(fork, /acquire its claim[\s\S]*?before discovery and publication/)
+assert.match(fork, /\*\*search-prs\*\*[\s\S]*?Recheck for a replacement immediately before \*\*create-pr\*\*/i)
+assert.match(fork, /ambiguous create response[\s\S]*?same head\/base pair[\s\S]*?confirms absence or guarantees uniqueness/)
+assert.match(fork, /Read the published replacement back[\s\S]*?Move the tracked handoff[\s\S]*?final head approved[\s\S]*?\*\*close-pr\*\*/)
+assert.match(fork, /update the original's note[\s\S]*?Recheck both claims[\s\S]*?before \*\*close-pr\*\*/)
+assert.match(fork, /\*\*close-pr\*\*\. Read both PRs back\.[\s\S]*?\*\*get-pr\*\* confirms the original closed without a merge/)
+assert.match(stages, /Acquire and verify the replacement claim[\s\S]*?migrate the scheduler entry[\s\S]*?clear this run's original claim/)
+assert.match(fork, /the parent owns claim writes[\s\S]*?parent has verified and delegated both claims/)
+assert.match(stages, /temporary tracker claim on\s+the original[\s\S]*?Delegate both verified claims and the existing replacement reservation/)
+assert.match(fork, /only if that replacement number has no carry-forward entry/)
+assert.match(fork, /Commit and push only when the tracked files changed[\s\S]*?reuse valid approval evidence on the unchanged head/)
+console.log('PASS: fork replacements are recovered before creation, closure is verified, and the queue handoff retains ownership')
 const followups = read('skills/om-auto-merge-buddy/references/followups.md')
 const runLog = read('skills/om-auto-merge-buddy/references/run-log.md')
 assert.match(followups, /om-followup-issue-from-pr <specific-comment-url>/)
@@ -237,7 +277,7 @@ assert.equal(oldState.activePrs[0].attempts, 2, 'Reset does not mutate source at
 for (const change of [{ currentUser: 'foreign-user' }, { repository: 'foreign/repo' }, { version: 2 }]) {
   assert.throws(() => restoreScheduler({ ...restoreInput, raw: JSON.stringify({ ...oldState, ...change }), reset: true }), /Foreign or unsupported/, 'Reset cannot overwrite foreign state')
 }
-assert.throws(() => restoreScheduler({ ...restoreInput, recovered: [{ ...tracked(1), nextCheckAt: 'invalid' }] }), /Invalid recovered/)
+assert.throws(() => restoreScheduler({ ...restoreInput, recovered: [{ ...tracked(1), nextCheckAt: 'invalid' }] }), /Invalid scheduler checkpoints; preserve original state/)
 const heartbeat = checkpointPlan(tracked(1), { heartbeat: scheduleNow, instanceId: 'new-instance' }, scheduleNow)
 assert.equal(heartbeat.updatedAt, earlierTime, 'Heartbeat/instance changes do not masquerade as plan progress')
 assert.equal(heartbeat.lastWorkedAt, earlierTime)
@@ -283,6 +323,97 @@ const reservedEntry = { ...tracked(1), reservation: { ...reservation, host: 'mac
 assert.equal(decide({ activePrs: [reservedEntry], candidates: [candidate(1, { state: 'merged' }), candidate(3)] }).activePrs.length, 1, 'Terminal reserved row survives until final fenced claim cleanup')
 assert.throws(() => restoreScheduler({ ...restoreInput, raw: JSON.stringify({ ...oldState, activePrs: [{ ...tracked(1), reservation: { instanceId: 'partial' } }] }), reset: true }), /ownership unknown/, 'Malformed reservation cannot be wiped by reset/corruption recovery')
 assert.equal(restoreScheduler({ ...restoreInput, raw: JSON.stringify({ ...oldState, activePrs: [reservedEntry] }) }).state.activePrs.length, 1)
+for (const timestamp of ['2026-11-05T22:51:40Z', '2026-11-05T22:51:40.5Z', '2026-11-05T22:51:40.569516Z', '2026-11-05T22:51:40.569516+00:00', '2026-11-05T22:51:40.569516123+00:00']) {
+  const entry = { ...reservedEntry, updatedAt: timestamp, lastWorkedAt: timestamp, nextCheckAt: timestamp,
+    reservation: { ...reservedEntry.reservation, processStartedAt: timestamp } }
+  const input = { ...oldState, updatedAt: timestamp, activePrs: [entry] }
+  const restored = restoreScheduler({ ...restoreInput, raw: JSON.stringify(input) })
+  assert.equal(restored.quarantine, false, 'Equivalent UTC timestamps must not quarantine valid queue state')
+  assert.equal(JSON.stringify(restored.state.activePrs[0].reservation), JSON.stringify(entry.reservation), 'Process-start precision is ownership identity and must remain byte-for-byte unchanged')
+}
+for (const timestamp of ['invalid', '2026-02-30T22:51:40Z', '2026-11-05T24:51:40Z', '2026-11-05T22:51:40', '2026-11-05T22:51:40+01:00', '2026-11-05T22:51:40-00:00']) {
+  const entry = { ...reservedEntry, reservation: { ...reservedEntry.reservation, processStartedAt: timestamp } }
+  assert.throws(() => restoreScheduler({ ...restoreInput, raw: JSON.stringify({ ...oldState, activePrs: [entry] }) }), /ownership unknown/)
+}
+const legacyRows = Array.from({ length: 92 }, (_, index) => {
+  const entry = { ...tracked(index + 1), updatedAt: '2026-11-05T22:51:40.569516+00:00', nextCheckAt: null,
+    attempts: { review: 2, qa: 1 }, findings: [{ id: 'finding', status: 'open' }],
+    protectedApproval: { actor: 'human', head: qaHead, evidence: 'approval-url' },
+    readyAt: earlierTime, readyHead: qaHead, readyPolicy: { base: 'target', requireIndependentReview: true },
+    mergeableDurationMs: 1000, plan: [{ step: 'Review', status: 'failed', evidence: 'finding-url' }, { step: 'QA', status: 'pass', evidence: 'qa-url' }] }
+  delete entry.lastWorkedAt
+  delete entry.reason.gate
+  delete entry.reason.retryWhen
+  if (index === 2) delete entry.reason.evidence
+  if (index === 0) entry.reservation = { ...reservedEntry.reservation, processStartedAt: '2026-11-05T22:51:40.569516+00:00' }
+  if (index === 1) delete entry.plan
+  return entry
+})
+const legacyInput = { ...oldState, activePrs: legacyRows, dismissedPrs: [123], queue: [{ number: 123 }] }
+const legacyBefore = JSON.stringify(legacyInput)
+const restoredLegacy = restoreScheduler({ ...restoreInput, raw: legacyBefore })
+assert.equal(restoredLegacy.quarantine, false)
+assert.equal(restoredLegacy.state.activePrs.length, 92, 'Known legacy shapes recover the complete nonempty queue')
+assert.equal(JSON.stringify(restoredLegacy.state.dismissedPrs), JSON.stringify(legacyInput.dismissedPrs))
+assert.equal(JSON.stringify(restoredLegacy.state.queue), JSON.stringify(legacyInput.queue))
+for (const [index, entry] of restoredLegacy.state.activePrs.entries()) {
+  const previous = legacyRows[index]
+  for (const key of ['number', 'attempts', 'findings', 'protectedApproval', 'reservation']) {
+    assert.equal(JSON.stringify(entry[key]), JSON.stringify(previous[key]), `Recovery preserves ${key}`)
+  }
+  assert.equal(entry.lastWorkedAt, null, 'Missing work time remains unknown rather than fabricated')
+  assert.equal(entry.nextCheckAt, scheduleNow, 'Missing schedule is due for cheap reconciliation')
+  assert.equal(JSON.stringify(entry.legacyReadyPolicy), JSON.stringify(previous.readyPolicy))
+  assert.equal(entry.readyPolicy, null, 'Legacy object policy never grants current readiness')
+  assert.equal(entry.readyAt, null)
+  assert.equal(entry.readyHead, null)
+  assert.equal(entry.mergeableDurationMs, null)
+  assert.equal(entry.reason.evidence.length, 0)
+  if (previous.plan) {
+    assert.equal(entry.plan[0].status, 'blocked')
+    assert.equal(entry.plan[0].legacyStatus, 'failed')
+    assert.equal(entry.plan[0].evidence, 'finding-url')
+    assert.equal(entry.plan[1].status, 'done')
+    assert.equal(entry.plan[1].legacyStatus, 'pass')
+    assert.equal(entry.plan[1].evidence, 'qa-url')
+  } else assert.equal(entry.plan.length, 0, 'Absent plan is unknown work, never inferred completed work')
+}
+assert.equal(JSON.stringify(legacyInput), legacyBefore, 'Recovery does not mutate caller-owned checkpoint records')
+const legacyRoundTrip = restoreScheduler({ ...restoreInput, raw: JSON.stringify(restoredLegacy.state) })
+assert.equal(JSON.stringify(legacyRoundTrip.state), JSON.stringify(restoredLegacy.state), 'Persisted migration is idempotent')
+assert.equal(checkpointPlan(restoredLegacy.state.activePrs[0], { heartbeat: scheduleNow }, scheduleNow).lastWorkedAt, null, 'A heartbeat never invents legacy work recency')
+assert.equal(decide({ activePrs: [restoredLegacy.state.activePrs[0]], candidates: [candidate(1, { claimable: false }), candidate(2)] }).next, 2, 'Restored foreign reservations stay fenced from admission')
+for (const change of [{ nextCheckAt: 'invalid' }, { plan: [{ step: 'Review', status: 'unsupported' }] }, { reason: { summary: 'partial' } }, { readyPolicy: { base: 'new' }, legacyReadyPolicy: { base: 'old' } }]) {
+  const input = { ...oldState, activePrs: [{ ...reservedEntry, ...change }] }
+  assert.throws(() => restoreScheduler({ ...restoreInput, raw: JSON.stringify(input) }), /preserve|ownership/i, 'Unsupported checkpoint data cannot silently discard a protected reservation')
+}
+const malformedRecovered = { ...reservedEntry, reservation: { instanceId: 'unknown' } }
+assert.throws(() => restoreScheduler({ ...restoreInput, recovered: [malformedRecovered] }), /ownership unknown/)
+const legacyRecovered = restoreScheduler({ ...restoreInput, recovered: legacyRows })
+assert.equal(legacyRecovered.state.activePrs.length, 92, 'Authenticated legacy status checkpoints use the same compatibility path')
+for (const change of [{ nextCheckAt: 'invalid' }, { nextCheckAt: 42 }, { readyAt: 'invalid' }, { readyHead: {} }, { mergeableDurationMs: -1 }, { mergeableDurationMs: 'invalid' }]) {
+  const entry = { ...reservedEntry, readyPolicy: { base: 'target' }, ...change }
+  const before = JSON.stringify(entry)
+  const raw = JSON.stringify({ ...oldState, activePrs: [entry] })
+  assert.throws(() => restoreScheduler({ ...restoreInput, raw }), /preserve/, 'Readiness migration cannot hide supplied invalid schedule or readiness fields')
+  assert.throws(() => restoreScheduler({ ...restoreInput, recovered: [entry] }), /preserve/, 'Recovered legacy checkpoints validate supplied data before overwriting it')
+  assert.equal(JSON.stringify(entry), before, 'Failed recovery preserves the source record and reservation')
+}
+for (const nextCheckAt of [undefined, null, futureTime]) {
+  const entry = { ...reservedEntry, readyPolicy: { base: 'target' }, nextCheckAt }
+  const result = restoreScheduler({ ...restoreInput, recovered: [entry] })
+  assert.equal(result.state.activePrs[0].nextCheckAt, scheduleNow, 'Missing, null and valid schedules remain due for legacy readiness reconciliation')
+}
+const legacyReset = restoreScheduler({ ...restoreInput, raw: legacyBefore, reset: true, protectedNumbers: [1] })
+assert.equal(legacyReset.state.activePrs.length, 1)
+assert.equal(JSON.stringify(legacyReset.state.activePrs[0].reservation), JSON.stringify(legacyRows[0].reservation), 'Reset preserves the exact protected legacy reservation')
+assert.equal(legacyReset.state.activePrs[0].attempts.review, 2)
+for (const raw of ['false', '0', '[]', JSON.stringify({ ...oldState, activePrs: [{ ...tracked(1), readyPolicy: [] }] })]) {
+  assert.throws(() => restoreScheduler({ ...restoreInput, raw }), /unsupported|preserve/i, 'Unrecognized parseable state never becomes an empty queue')
+}
+assert.equal(decide({ activePrs: [{ ...tracked(1), lastWorkedAt: null }, tracked(4)], candidates: [candidate(1), candidate(4)] }).next, 4, 'Known actual work sorts ahead of unknown legacy recency')
+assert.equal(decide({ activePrs: [{ ...tracked(1), reason: { ...tracked(1).reason, gate: 'unassessed' }, nextCheckAt: futureTime }], candidates: [candidate(1, { actionable: false, inspectionAllowed: true, claimable: false })] }).inspectionOnly, true, 'Legacy unassessed reasons receive a fenced cheap inspection')
+console.log('PASS: scheduler recovers legacy UTC timestamps and all checkpoint rows without granting readiness or weakening ownership')
 let released = false
 const finalized = await finalizeTracked({ activePrs: [reservedEntry], number: 1, ownsReservation: true, releaseOwnedClaim: () => { released = true } })
 assert.equal(released, true)
@@ -594,10 +725,32 @@ console.log('PASS: structured reasons update every current fact without duplicat
 const formatCode = [...status.matchAll(/```javascript\n([\s\S]*?)\n```/g)][0][1]
 const formatStatusReason = runInNewContext(`${formatCode}\nformatStatusReason`)
 const readableStatus = formatStatusReason({ reason: automaticReason, nextAction: 'Run a fresh browser QA worker for the recorded scenario.', head: qaHead, signals: { cr: 'pass', qa: 'pass', ci: 'pending' } })
-assert.match(readableStatus, /No human action needed\. Automatic next step: Run a fresh browser QA worker/)
-assert.match(readableStatus, /CR: pass; QA: pass; CI: pending/)
-assert.match(readableStatus, /\*\*Reason:\*\* Current-head QA PASS exists; required approval is absent/)
-assert.match(formatStatusReason({ reason: humanReason, nextAction: 'Wait for the named tenant permission to be granted.', head: qaHead }), /Human action required — repository maintainer\./)
+assert.match(readableStatus, /^\*\*📋 What happened: Current-head QA PASS exists; required approval is absent\*\*\n\n\*\*🔁 Next: Run a fresh browser QA worker for the recorded scenario\. No human action needed\.\*\*/)
+assert.match(readableStatus, /🔍 Review: ✅ passed · 🧪 QA: ✅ passed · 🧪 CI: 📋 pending/)
+const localStatus = formatStatusReason({ reason: automaticReason, nextAction: 'Recheck the host.', signals: { cr: 'pass', qa: 'n/a', ci: 'pending', localCi: 'pass' } })
+assert.match(localStatus, /🔍 Review: ✅ passed · 🧪 QA: not required · 🧪 CI: ✅ local mirror passed \(hosted CI: pending\)/)
+const hostedStatus = formatStatusReason({ reason: automaticReason, nextAction: 'Finish.', signals: { ci: 'pass', localCi: 'pass' } })
+assert.match(hostedStatus, /CI: ✅ passed/)
+assert.doesNotMatch(hostedStatus, /local mirror passed/)
+
+assert.ok(readableStatus.indexOf('**🔁 Next:') < readableStatus.indexOf('<details>'), 'Next action must be visible before collapsed evidence')
+const humanStatus = formatStatusReason({ reason: humanReason, nextAction: 'Wait for the named tenant permission to be granted.', head: qaHead })
+assert.ok(humanStatus.includes(`**⚠️ Next: ${humanReason.owner}: ${humanReason.requiredAction}**`), 'Human owner and exact action belong in the bold opening')
+assert.ok(humanStatus.indexOf(humanReason.requiredAction) < humanStatus.indexOf('<details>'))
+assert.ok(humanStatus.includes(humanReason.whyAgentCannotAct), 'Keep the concrete blocker explanation in details')
+assert.match(humanStatus, /Review: not recorded/)
+const prepareStatus = formatStatusReason({ reason: { ...automaticReason, summary: 'All three signals hold; preparation is complete.' }, nextAction: 'Leave this PR ready for a maintainer to merge; automerge-prepare prevents automatic merging.' })
+assert.match(prepareStatus.split('<details>')[0], /automerge-prepare prevents automatic merging/)
+const unknownStatus = formatStatusReason({ reason: { summary: 'Approval status could not be read.' }, nextAction: 'Inspect approval history.' })
+assert.match(unknownStatus, /reconcile whether human action is required/)
+assert.doesNotMatch(unknownStatus, /No human action needed/)
+assert.doesNotMatch(unknownStatus, /\*\*Resume when:/)
+const waivedStatus = formatStatusReason({ reason: automaticReason, nextAction: 'Recheck the target.', signals: { ci: 'baseline failures waived', cr: 'fail' } })
+assert.match(waivedStatus, /CI: baseline failures waived/)
+assert.doesNotMatch(waivedStatus, /CI: ✅/)
+assert.match(waivedStatus, /Review: ❌ failed/)
+assert.equal((readableStatus.match(/<details>/g) ?? []).length, (readableStatus.match(/<\/details>/g) ?? []).length)
+assert.throws(() => formatStatusReason({ reason: {}, nextAction: 'Inspect.' }), /Current structured reason/)
 assert.equal(qaRoutingDecision({ ...routeInput, automationBlocker: { summary: 'Blocked' } }).action, 'inspect-eligibility', 'Incomplete blocker prose cannot invent a human interaction')
 const commandReference = read('skills/om-auto-merge-buddy/references/dashboard-commands.md')
 const commandCode = commandReference.match(/```javascript\n([\s\S]*?)\n```/)[1]
@@ -694,6 +847,17 @@ assert.match(humanGates, /automatic carry-forward is insufficient/)
 assert.match(humanGates, /Ordinary fixes outside these areas keep the existing automatic\/override policy/)
 assert.match(humanGates, /Human action: <rejecting reviewer/)
 assert.match(humanGates, /Never leave `Risk checks: skipped` or `ready` describing a protected PR/)
+assert.match(humanGates, /## Gate map/)
+assert.match(humanGates, /## 2b\. Human-only work by policy/)
+assert.match(humanGates, /`automerge\.humanOnlyLabels`[\s\S]*`automerge\.humanOnlyAuthors`/)
+assert.match(humanGates, /`--force` and\s+`automerge-force` cannot waive it/)
+assert.match(read('skills/om-auto-merge-buddy/references/stages.md'), /Pass `--complex` to every `om-auto-qa-pr` invocation/)
+assert.match(read('skills/om-auto-merge-triage/references/eligibility.md'), /\| 7 \| Human lane \|/)
+assert.match(humanGates, /\*\*Tightening is not widening\.\*\*/)
+assert.match(humanGates, /When it is unclear whether[\s\S]*treat it as protected/)
+assert.match(humanGates, /\*\*Evidence-review sign-off\.\*\*[\s\S]*re-running at least[\s\S]*one negative case/)
+assert.match(humanGates, /\*\*Clean backports\.\*\*[\s\S]*Conflict resolutions, extra commits or differing hunks/)
+assert.match(humanGates, /A new refusal for input that was already invalid/)
 console.log('PASS: human veto and protected-risk gates precede bootstrap, automatic QA reuse, override propagation, replacements and both finish modes')
 assert.match(humanGates, /behavior-preserving refactor within existing boundaries is not an[\s\S]*architecture change/)
 assert.match(humanGates, /An additive API is not backward-incompatible/)
@@ -707,3 +871,303 @@ assert.match(humanGates, /never automatically carry a technical decision to a ne
 assert.match(humanGates, /changed boundary[\s\S]*or broken contract, missing path and required approval in the status comment/)
 console.log('PASS: architecture and backward-incompatible changes retain human technical/QA gates and the repository compatibility path, with ordinary compatible refactors excluded')
 console.log('Merge buddy regressions passed.')
+
+// Exercise the shipped item-policy decision against mixed queues and fresh reads.
+const itemPolicy = read('skills/om-auto-merge-buddy/references/item-policy.md')
+const itemCode = itemPolicy.match(/```javascript\n([\s\S]*?)\n```/)[1]
+const { resolveAutomergeItemPolicy: item } = runInNewContext(`${itemCode}\n({resolveAutomergeItemPolicy})`)
+const queued = (...modifiers) => ['automerge', ...modifiers]
+assert.equal(item({ labels: queued() }).mode, 'prepare-and-merge')
+assert.equal(item({ labels: queued('automerge-prepare'), mode: 'prepare-and-merge' }).mode, 'prepare-to-merge')
+assert.equal(item({ labels: queued('automerge-force'), mode: 'prepare-to-merge' }).mode, 'prepare-to-merge')
+for (const labels of [queued('automerge-force'), queued('automerge-force', 'automerge-prepare')]) {
+  assert.equal(item({ labels }).riskChecksSkipped, true)
+  assert.equal(item({ labels }).stageFlags.join(' '), '--orchestrated --skip-risk-checks')
+  assert.equal(item({ labels, protectedArea: true }).riskChecksSkipped, false)
+  assert.equal(item({ labels, protectedArea: true }).stageFlags.join(' '), '--orchestrated')
+}
+assert.equal(item({ labels: queued('automerge-force', 'automerge-prepare') }).mode, 'prepare-to-merge')
+for (const flags of [{ force: true }, { skipRiskChecks: true }, { force: true, skipRiskChecks: true }]) {
+  assert.equal(item({ labels: queued(), ...flags }).riskChecksSkipped, true)
+  assert.equal(item({ labels: queued(), protectedArea: true, ...flags }).riskChecksSkipped, false)
+}
+for (const labels of [[], ['automerge-force'], ['automerge-prepare'], ['automerge-force', 'automerge-prepare']]) {
+  const result = item({ labels, force: true })
+  assert.equal(result.authorized, false)
+  assert.equal(result.stageFlags.length, 0)
+}
+assert.equal(item({ labels: ['ship', 'automerge-prepare'], queueLabel: 'ship' }).mode, 'prepare-to-merge')
+assert.equal(item({ labels: ['ship', 'automerge-force'], queueLabel: 'ship' }).riskChecksSkipped, true)
+// Label changes on the same head and a following ordinary worker cannot inherit policy.
+assert.equal(item({ labels: queued('automerge-force') }).riskChecksSkipped, true)
+assert.equal(item({ labels: queued() }).riskChecksSkipped, false)
+assert.equal(item({ labels: queued('automerge-prepare') }).mode, 'prepare-to-merge')
+assert.equal(item({ labels: queued() }).mode, 'prepare-and-merge')
+assert.equal(item({ labels: queued(), force: true }).riskChecksSkipped, true)
+for (const labels of [undefined, null, {}, [null]]) assert.throws(() => item({ labels }), /Incomplete label read/)
+assert.throws(() => item({ labels: queued(), mode: 'automerge-prepare' }), /Invalid invocation mode/)
+assert.match(itemPolicy, /never child `--force`/)
+assert.match(itemPolicy, /block merging\nif transfer cannot be verified/)
+assert.match(stages, /resolve the effective per-item mode\/risk/)
+console.log('PASS: per-item force/prepare precedence, mixed queues, removal, protected gates and child arguments')
+
+// Existing children must still recognize the force marker without upgrades.
+assert.ok(override.includes('`Risk checks: skipped — operator --force`'))
+for (const child of ['om-auto-review-pr', 'om-auto-qa-pr', 'om-auto-fix-pr']) {
+  assert.ok(read(`skills/${child}/references/orchestrated-mode.md`).includes('`Risk checks: skipped — operator --force`'))
+}
+assert.match(signals, /effective risk override is eligible under the current item policy/)
+console.log('PASS: per-item overrides preserve child provenance and strict CR invalidation contracts')
+
+// A final evidence comment is an audit artifact, never authorization to merge.
+const mergeSummary = read('skills/om-auto-merge-buddy/references/merge-summary.md')
+const finishMerge = stages.split('- **`prepare-and-merge`**')[1].split('\n  - **Refused merge**')[0]
+assert.match(skill, /one final evidence summary[\s\S]*references\/merge-summary\.md/)
+assert.match(finishMerge, /refresh the status[\s\S]*one additional evidence summary[\s\S]*confirm its write[\s\S]*recheck all final gates\/ownership before \*\*merge-pr\*\*/)
+assert.match(mergeSummary, /Never post it for prepare-only, waiting, blocked, obsolete/)
+assert.match(mergeSummary, /entire process, including[\s\S]*earlier visits\/runs[\s\S]*original\/replacement chain/)
+assert.match(mergeSummary, /distinguish work the buddy performed from pre-existing evidence it reused/)
+assert.match(mergeSummary, /Verification claims[\s\S]*must cover the final head/)
+assert.match(mergeSummary, /legacy bare-skill spelling/)
+assert.match(mergeSummary, /copied[\s\S]*outsider marker is never authoritative/)
+assert.match(mergeSummary, /Search the full comment history/)
+assert.match(mergeSummary, /Incomplete or unreadable history[\s\S]*stops creation and merging/)
+assert.match(mergeSummary, /cannot be updated, do not post a duplicate/)
+assert.match(mergeSummary, /inability to confirm the one summary parks the PR `ready` without[\s\S]*merging/)
+assert.match(mergeSummary, /Immediately after the confirmed summary write, re-read head\/target, queue and[\s\S]*modifier labels, human vetoes\/approvals and signal evidence/)
+assert.match(mergeSummary, /No new\s+producing stage or unrelated work belongs\s+between summary and merge/)
+assert.match(mergeSummary, /Publish and confirm the current signal labels and existing status comment[\s\S]*?same summary below for scheduled and immediate merges/)
+assert.match(mergeSummary, /Confirm that the\s+signal labels and status still match the evaluated head, target and policy/)
+assert.match(mergeSummary, /the evidence bullets and the signal labels on the merged PR/)
+
+assert.match(mergeSummary, /Confirm the merge via \*\*get-pr\*\*/)
+assert.match(mergeSummary, /failed post-merge edit[\s\S]*never a reason to retry a confirmed merge/)
+assert.match(mergeSummary, /2–6 short factual bullets/)
+assert.match(mergeSummary, /Distinguish QA[\s\S]*not required from QA passed/)
+assert.match(mergeSummary, /Never call waived red CI green/)
+assert.match(mergeSummary, /\*\*🚀 Merging now: `<head>` into `<target>` — squash merge\.\*\*/)
+console.log('PASS: one whole-process pre-merge summary follows status, preserves evidence truth and rechecks gates before guarded merge')
+
+// Execute the shipped policy loaders, including absence and invalid explicit values.
+const buddySetup = read('skills/om-auto-merge-buddy/references/agentic-setup.md')
+const triageSetup = read('skills/om-auto-merge-triage/references/agentic-setup.md')
+const configFields = read('skills/om-setup-agent-pipeline/references/config-capabilities.md')
+const setupSkill = read('skills/om-setup-agent-pipeline/SKILL.md')
+const policyTmp = mkdtempSync(join(tmpdir(), 'human-lane-policy-'))
+try {
+  for (const source of [buddySetup, triageSetup, configFields]) {
+    const names = source === triageSetup ? ['HUMAN_ONLY_LABELS','HUMAN_ONLY_AUTHORS'] : ['HUMAN_ONLY_LABELS','HUMAN_ONLY_AUTHORS','COMPLEX_QA']
+    for (const name of names) {
+      const line = source.split('\n').find(line => line.startsWith(`${name}=`))
+      assert.ok(line, `Missing ${name}`)
+      for (const [policy, expected] of name === 'COMPLEX_QA'
+        ? [[{},'always'],[{complexQa:'never'},'never'],[{complexQa:'needs-qa'},'needs-qa'],[{complexQa:'always'},'always'],[{complexQa:'typo'},null],[{complexQa:null},null],[{complexQa:false},null]]
+        : [[{},'[]'],[{[name === 'HUMAN_ONLY_LABELS' ? 'humanOnlyLabels' : 'humanOnlyAuthors']:['feature']},'["feature"]'],[{[name === 'HUMAN_ONLY_LABELS' ? 'humanOnlyLabels' : 'humanOnlyAuthors']:false},null],[{[name === 'HUMAN_ONLY_LABELS' ? 'humanOnlyLabels' : 'humanOnlyAuthors']:[1]},null]]) {
+        const config = join(policyTmp,'config.json')
+        writeFileSync(config, JSON.stringify({automerge:policy}))
+        const result = spawnSync('bash',['-eu'], {input:`${line}\nprintf '%s' "$${name}"`,env:{...process.env,CONFIG:config},encoding:'utf8'})
+        if (expected === null) assert.notEqual(result.status,0, `${name} rejects ${JSON.stringify(policy)}`)
+        else { assert.equal(result.status,0,result.stderr); assert.equal(result.stdout,expected) }
+      }
+    }
+  }
+} finally { rmSync(policyTmp,{recursive:true,force:true}) }
+for (const key of ['humanOnlyLabels','humanOnlyAuthors','complexQa']) {
+  assert.ok(setupSkill.includes(`"${key}"`))
+  assert.ok(configFields.includes(`automerge.${key}`))
+}
+const humanLane = read('skills/om-auto-merge-triage/references/human-lane.md')
+const eligibility = read('skills/om-auto-merge-triage/references/eligibility.md')
+assert.match(eligibility,/references\/human-lane\.md/)
+assert.doesNotMatch(eligibility,/its human-gates reference/)
+for (const area of ['Migrations','Permissions or tenant isolation','Money','Architecture changes','Backward-incompatible changes']) assert.ok(humanLane.includes(area))
+assert.match(humanLane,/No companion skill or its reference files are required/)
+assert.match(stages,/`always` is the default/)
+assert.match(stages,/pass `--basic`/)
+console.log('PASS: human policy loaders reject invalid settings; complex defaults always; standalone triage owns its classification')
+
+// Optional narrower QA gate label (`qaGateLabel`): every loader validates it the
+// same way, and no automated path can clear a PR carrying it.
+{
+  const loaderFiles = ['om-approve-merge-pr','om-merge-buddy','om-open-pr','om-setup-agent-pipeline']
+    .map(name => `skills/${name}/references/agentic-setup.md`)
+    .concat('skills/om-setup-agent-pipeline/references/config-capabilities.md')
+  const gateTmp = mkdtempSync(join(tmpdir(), 'qa-gate-label-'))
+  try {
+    for (const file of loaderFiles) {
+      const line = read(file).split('\n').map(text => text.trim()).find(text => text.startsWith('QA_GATE_LABEL='))
+      assert.ok(line, `${file} loads QA_GATE_LABEL`)
+      for (const [config, expected] of [[{}, 'needs-qa'], [{qaGateLabel:'needs-human-qa'}, 'needs-human-qa'], [{qaGateLabel:''}, null], [{qaGateLabel:null}, null], [{qaGateLabel:7}, null]]) {
+        const path = join(gateTmp, 'config.json')
+        writeFileSync(path, JSON.stringify(config))
+        const result = spawnSync('bash', ['-eu'], {input:`${line}\nprintf '%s' "$QA_GATE_LABEL"`, env:{...process.env, CONFIG:path}, encoding:'utf8'})
+        if (expected === null) assert.notEqual(result.status, 0, `${file} rejects ${JSON.stringify(config)}`)
+        else { assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout, expected, file) }
+      }
+    }
+  } finally { rmSync(gateTmp, {recursive:true, force:true}) }
+  assert.match(humanGates, /A present one is a human-QA\s+request whoever applied it/)
+  assert.match(humanGates, /self-sign-off never satisfies it/)
+  assert.match(signals, /a narrower human QA gate label need pinned human QA/)
+  assert.match(read('skills/om-auto-qa-pr/SKILL.md'), /run or a PR\s+carrying a narrower QA gate label \(`qaGateLabel` ≠ `needs-qa`\)/)
+  assert.match(read('skills/om-auto-qa-pr/references/orchestrated-mode.md'), /does not carry a QA gate label narrower than `needs-qa`/)
+  const reviewLabels = read('skills/om-auto-review-pr/references/verdict-and-labels.md')
+  assert.doesNotMatch(reviewLabels, /as defined in the `om-auto-merge-buddy`/, 'The review skill classifies protected areas without another skill')
+}
+console.log('PASS: qaGateLabel loaders validate; a narrower gate label is never cleared by automatic QA or self-sign-off')
+
+{
+  const shared = path => read(path).split(/\n## om-auto-[a-z-]+ specifics\n/)[0]
+  const [reviewCopy, ...others] = ['om-auto-review-pr', 'om-auto-fix-pr', 'om-auto-merge-buddy']
+    .map(name => shared(`skills/${name}/references/qa-verdicts.md`))
+  for (const copy of others) assert.equal(copy, reviewCopy, 'qa-verdicts.md shared text must be identical in every copy')
+  assert.match(reviewCopy, /This rule removes only `needs-qa`/)
+  assert.match(reviewCopy, /carries `skip-qa`, swap it out first/)
+  for (const name of ['om-auto-fix-issue', 'om-auto-fix-pr']) {
+    const mode = read(`skills/${name}/references/automerge-mode.md`)
+    assert.match(mode, /`qaGateLabel` names a label other than `needs-qa` and the PR carries\s+it/, `${name}: the human QA gate label withholds signal 2`)
+    assert.match(mode, /unless it carries\s+`qa-approved` or `qa-failed`/, `${name}: QA n/a excludes human verdicts`)
+  }
+  for (const path of ['skills/om-setup-agent-pipeline/references/trackers/github.md', '.ai/trackers/github.md']) {
+    assert.match(read(path), /The only permitted retry is one plain guarded squash/, `${path}: merge-pr documents the automerge-force fallback`)
+  }
+}
+console.log('PASS: qa-verdicts copies stay in sync; automerge arming honors the human QA gate label and the merge-pr fallback contract')
+
+{
+  const now = 'automerge-now'
+  const force = 'automerge-force'
+  const prepare = 'automerge-prepare'
+  const strict = { requireIndependentReview: true, protectedArea: true }
+  const immediate = labels => item({ ...strict, labels })
+  assert.equal(immediate([force]).authorized, false)
+  assert.equal(immediate([now]).authorized, true)
+  assert.equal(item({ ...strict, queueLabel: 'custom-queue', labels: [now] }).authorized, true)
+  assert.equal(immediate([now]).requiresNativeReview, true)
+  assert.match(skill, /Recheck queue authorization under `references\/item-policy\.md` before every stage/)
+  assert.match(stages, /Before launching a stage, re-read \*\*get-pr\*\* and resolve the same authorization predicate as admission/)
+  assert.match(stages, /If neither the configured `AUTOMERGE_LABEL` nor `automerge-now` remains, end the visit as \*stopped\*/)
+  assert.match(stages, /replacement is open[\s\S]*?has queue authorization under `references\/item-policy\.md`/)
+  assert.equal(item({ ...strict, labels: [now], skipRiskChecks: true }).automationOnly, false)
+  assert.equal(immediate([now, force]).automationOnly, true)
+  assert.equal(immediate([now, force]).requiresNativeReview, false)
+  assert.equal(immediate([now, force]).riskChecksSkipped, true)
+  assert.equal(immediate([now, force, prepare]).mode, 'prepare-to-merge')
+  assert.equal(item({ labels: [now, force], mode: 'prepare-to-merge' }).mode, 'prepare-to-merge')
+
+  // Recompute policy with unchanged head evidence after either label is removed.
+  assert.equal(immediate([now]).riskChecksSkipped, false)
+  assert.equal(immediate([now]).requiresNativeReview, true)
+  assert.equal(immediate([force]).authorized, false)
+  assert.equal(immediate(queued(force)).automationOnly, false)
+  assert.equal(immediate(queued(force)).riskChecksSkipped, false)
+  assert.equal(immediate(queued(force)).requiresNativeReview, true)
+
+  const nowPolicy = read('skills/om-auto-merge-buddy/references/automerge-now.md')
+  const decisionCode = [...nowPolicy.matchAll(/```javascript\n([\s\S]*?)\n```/g)].map(match => match[1]).join('\n')
+  const { immediateQaDecision, immediateCiDecision } = runInNewContext(
+    `${decisionCode}\n({ immediateQaDecision, immediateCiDecision })`
+  )
+  assert.equal(immediateQaDecision({ labels: ['skip-qa'] }), 'n/a')
+  assert.equal(immediateQaDecision({ labels: ['needs-qa'], coveredAutoPass: false }), 'missing',
+    'Blocked auto-QA leaves required evidence missing')
+  assert.equal(immediateQaDecision({ labels: ['needs-qa'], coveredAutoPass: true }), 'pass',
+    'A covered auto-QA PASS can satisfy the two-label policy without approval labels')
+  const [, twoLabelQa, ordinaryQa] = stages.match(/\*\*Two-label policy\.\*\*([\s\S]+?)\*\*Ordinary policy\.\*\*([\s\S]+?)\*\*Both policies\.\*\*/)
+  assert.match(twoLabelQa, /grant signal 2 from the report, even without `qa-approved`/)
+  assert.match(twoLabelQa, /keep signal 2 missing[\s\S]*?condition for retrying auto-QA/)
+  assert.doesNotMatch(twoLabelQa, /child-applied/)
+  assert.match(twoLabelQa, /narrower `qaGateLabel` → signal 2 also needs the human sign-off[\s\S]*?`waiting-human`/)
+  assert.match(ordinaryQa, /read back the eligible child-applied `qa-approved`/)
+  assert.match(ordinaryQa, /end the visit `waiting-human` with that reason and route to a human QA reviewer/)
+  assert.equal(immediateQaDecision({ labels: ['qa', 'needs-qa'], coveredAutoPass: true }), 'waiting-human')
+  for (const labels of [['needs-qa'], ['qa-approved']]) {
+    assert.equal(immediateQaDecision({ labels, qaGateLabel: 'needs-human-qa' }), 'missing')
+    assert.equal(immediateQaDecision({ labels, qaGateLabel: 'needs-human-qa', coveredAutoPass: true }), 'pass')
+  }
+  for (const labels of [['needs-human-qa', 'skip-qa'], ['needs-human-qa', 'needs-qa']]) {
+    assert.equal(immediateQaDecision({ labels, qaGateLabel: 'needs-human-qa', coveredAutoPass: true }), 'waiting-human',
+      'The two-label policy never waives an active human-QA label')
+  }
+  assert.equal(immediateQaDecision({ labels: ['needs-human-qa', 'skip-qa'], qaGateLabel: 'needs-human-qa', humanSignoff: true }), 'pass')
+  assert.equal(immediateQaDecision({ labels: ['needs-human-qa', 'needs-qa'], qaGateLabel: 'needs-human-qa', humanSignoff: true }), 'missing',
+    'Human sign-off on the human lane still leaves needs-qa to automatic QA')
+  assert.equal(immediateQaDecision({ labels: ['needs-human-qa', 'needs-qa'], qaGateLabel: 'needs-human-qa', humanSignoff: true, coveredAutoPass: true }), 'pass')
+  for (const extra of [{ humanOnly: true }, { localCoverageRequired: true }]) {
+    assert.equal(immediateQaDecision({ labels: ['needs-human-qa'], qaGateLabel: 'needs-human-qa', humanSignoff: true, ...extra }), 'missing',
+      'Human sign-off never replaces automatic QA the two-label policy still requires')
+    assert.equal(immediateQaDecision({ labels: ['needs-human-qa'], qaGateLabel: 'needs-human-qa', humanSignoff: true, coveredAutoPass: true, ...extra }), 'pass')
+  }
+  assert.equal(immediateQaDecision({ labels: ['needs-human-qa', 'qa-approved'], qaGateLabel: 'needs-human-qa', humanSignoff: true }), 'pass',
+    'The qa-approved of the human sign-off does not add an automatic QA requirement')
+  assert.equal(immediateQaDecision({ labels: [], humanOnly: true }), 'missing')
+  assert.equal(immediateQaDecision({ labels: [], localCoverageRequired: true }), 'missing')
+  assert.equal(immediateQaDecision({ labels: ['needs-qa'], qaGate: false }), 'n/a')
+  assert.equal(immediateCiDecision({ hostReadComplete: true, hostedPassed: true }), 'host')
+  assert.equal(immediateCiDecision({ hostReadComplete: true, localMirrorPassed: true }), 'local')
+  const heldWorkflowWithNoJobs = {
+    hostReadComplete: true,
+    unresolvedWorkflowApprovalHold: true,
+    currentHostFailure: false,
+    hostedPassed: false,
+    localMirrorPassed: true,
+  }
+  assert.equal(immediateCiDecision(heldWorkflowWithNoJobs), 'approval-held')
+  assert.equal(immediateCiDecision({ ...heldWorkflowWithNoJobs, hostedPassed: true }), 'approval-held')
+  assert.equal(immediateCiDecision({ ...heldWorkflowWithNoJobs, unresolvedWorkflowApprovalHold: false }), 'local')
+  assert.equal(immediateCiDecision({ hostReadComplete: true, currentHostFailure: true, localMirrorPassed: true }), 'missing')
+  assert.equal(immediateCiDecision({ hostReadComplete: false, localMirrorPassed: true }), 'missing')
+  assert.equal(immediateCiDecision({ hostReadComplete: true }), 'missing')
+
+  assert.match(nowPolicy, /The protected-area check is skipped and automatic QA can satisfy `needs-qa`/)
+  assert.match(nowPolicy, /An active human-QA label still needs a human sign-off/)
+  assert.match(nowPolicy, /Both labels, ownership and current evidence must still hold/)
+  assert.match(nowPolicy, /On loss of either label, reconcile the ordinary gates/)
+  for (const name of ['om-auto-fix-pr', 'om-auto-fix-issue']) {
+    const entry = read(`skills/${name}/SKILL.md`)
+    const mode = read(`skills/${name}/references/automerge-mode.md`)
+    assert.doesNotMatch(entry + mode, /--automerge-force|\*\*merge-pr\*\*/)
+    assert.match(mode, /om-auto-merge-buddy --pr \{PR_NUMBER\} --window 0 --no-dashboard/)
+    assert.match(mode, /Do not run A1–A5 first/)
+  }
+  const issueMode = read('skills/om-auto-fix-issue/references/automerge-mode.md')
+  assert.match(issueMode, /Transfer `automerge-force` only if \*\*both labels\*\* are still present/)
+  assert.match(issueMode, /pre-existing lone PR\s+force label/)
+  assert.match(issueMode, /Release the PR claim and its local ownership before invoking/)
+  assert.match(stages, /including same-head revocations/)
+  assert.match(stages, /An unresolved workflow approval hold returns\s+`approval-held` and prevents either finish action/)
+  for (const policyPath of [
+    'SDLC.md',
+    'skills/om-setup-agent-pipeline/references/sdlc-template.md',
+    'skills/om-setup-discovery-pipeline/references/sdlc-template.md',
+  ]) {
+    const policy = read(policyPath)
+    assert.match(policy, /auto-QA PASS satisfies `needs-qa` without `qa-approved`/)
+    assert.match(policy, /Active `qa` blocks both policies/)
+  }
+  assert.match(stages, /recheck the confirmed PR notice and actual automation evidence/)
+}
+console.log('PASS: immediate label handoffs and two-label policy enforce revocation, prepare-only, CR provenance, auto-QA and real CI')
+
+{
+  const stages = read('skills/om-auto-merge-buddy/references/stages.md')
+  const now = read('skills/om-auto-merge-buddy/references/automerge-now.md')
+  const scheduler = read('skills/om-auto-merge-buddy/references/scheduler.md')
+  const hostReview = now.split('## Host review protection')[1].split('## Local CI mirror')[0]
+  assert.match(stages, /End `merged` only after the tracker confirms the PR merged/)
+  assert.match(stages, /Refused merge[\s\S]*?verified host review refusal under[\s\S]*?Host review protection/)
+  assert.match(hostReview, /all final gates pass, use the\s+current descriptor's authorized guarded squash in the same visit/)
+  assert.match(hostReview, /required review or an active\s+change request as the merge refusal, record \*\*waiting-human\*\*/)
+  assert.match(hostReview, /Aggregate review state\s+alone is insufficient/)
+  assert.match(hostReview, /Preserve the exact-head automated\s+signals that still apply and release the owned claim/)
+  assert.match(hostReview, /unchanged refusal gets a cheap inspection and no new merge attempt/)
+  assert.match(hostReview, /A verified host review refusal already\s+explains why a plain squash would fail/)
+  assert.match(scheduler, /For a `host-review-required` reason[\s\S]*?If no relevant change\s+can be verified, keep the wait/)
+  for (const path of ['.ai/trackers/github.md', 'skills/om-setup-agent-pipeline/references/trackers/github.md']) {
+    const merge = read(path).split('#### merge-pr\n')[1].split('#### mark-pr-ready')[0]
+    assert.match(merge, /actor must have\s+bypass rights for the applicable repository branch protection and rulesets/)
+    assert.match(merge, /installation token acts as the app/)
+    assert.match(merge, /outstanding required review must be surfaced as a host review\s+blocker/)
+  }
+}
+console.log('PASS: two-label merges distinguish host review refusals from retryable merge failures')

@@ -113,6 +113,24 @@ else
   fi
 fi
 
+# Help-coverage gate: every skill directory must be named in either the SDLC
+# template (the generator for the ticket-lifecycle "Driven by" column) or
+# om-help's own flow map — otherwise a newly added skill is invisible to
+# om-help's routing and nobody notices until a user asks for it.
+sdlc_template=skills/om-setup-agent-pipeline/references/sdlc-template.md
+flow_map=skills/om-help/references/flow-map.md
+if [ ! -f "$sdlc_template" ]; then
+  err "missing $sdlc_template (help-coverage gate needs it)"
+elif [ ! -f "$flow_map" ]; then
+  err "missing $flow_map (help-coverage gate needs it)"
+else
+  named=" $(grep -ohE 'om-[a-z][a-z-]*' "$sdlc_template" "$flow_map" | sort -u | tr '\n' ' ')"
+  for dir in skills/*/; do
+    name=$(basename "$dir")
+    case "$named" in *" $name "*) ;; *) err "$name is named in neither $sdlc_template nor $flow_map — om-help cannot route to it" ;; esac
+  done
+fi
+
 # Name-reference gate: every `om-<name>` token in shipped skill content must name
 # a skill this collection actually ships. Skills compose by invoking each other by
 # name (Cross-skill contract §4), so a reference left behind by a rename or a merge
@@ -129,8 +147,9 @@ fi
 # Everything else must be a shipped skill or listed here with a reason.
 # The prototype engine's persisted storage keys are not skill invocations.
 # Keep their exact names so existing exported/local feedback remains readable.
+# The atomic lock commit header is a persisted metadata format, not a skill.
 # The test-freeze sentinel is a persisted filename, not a skill invocation.
-name_allow=" om-skill om-skills om-prototype-comments om-prototype-author om-freeze-tests "
+name_allow=" om-skill om-skills om-prototype-comments om-prototype-author om-freeze-tests om-claim-v1 "
 shipped_names=" $(ls skills | tr '\n' ' ')"
 name_hits=$(grep -rnoE '(^|[^A-Za-z0-9_-])om-[a-z0-9]+(-[a-z0-9]+)*(-?\*|/|\.[a-z0-9]+)?' skills/ 2>/dev/null | sort -u || true)
 while IFS= read -r line; do
@@ -201,7 +220,10 @@ python3 scripts/test-dependency-audit.py || exit 1
 node scripts/test-osv-scan.mjs || exit 1
 
 node scripts/test-merge-buddy.mjs || exit 1
+node scripts/test-held-ci-gate.mjs || exit 1
+node scripts/test-complex-qa.mjs || exit 1
 node scripts/test-pr-titles.mjs || exit 1
 node scripts/test-bump-agent-browser.mjs || exit 1
+python3 scripts/test-ai-context-maintenance.py || exit 1
 
 echo "Lint OK."

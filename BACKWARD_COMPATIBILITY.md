@@ -31,12 +31,36 @@ versioned defaults. Changing a provider's default model is additive for repos
 that already committed their own binding; setup must show and smoke-test the new
 default before replacing an existing configured model.
 
+The `prTriage` review-gate keys (`reviewGate`, `acceptedLabel`,
+`triagedLabel`, `coreTeamFile`, `trustedBots`) are additive and opt-in: a
+config without them resolves `reviewGate: false`, and every consumer keeps
+its pre-gate behavior (no triage or acceptance gate before review, no
+triaged label, permission-based core classification). With the gate off, an
+older tracker descriptor that lacks **get-label-events** /
+**get-collaborator-permission** degrades to an owner-only
+**get-pr-author-association** fallback: a repository owner keeps reaching
+`merge-queue`, and every other author waits with a "refresh the tracker
+descriptor" message, because `member` and `collaborator` can lack write
+access. With the gate on, missing reads fail closed.
+
 ### 3. The tracker operations contract
 
 The named operations (**get-issue**, **create-pr**, **comment-pr**, **merge-pr**, …) and label guards (`label_exists`, `apply_label`, `apply_issue_label`, `remove_issue_label`, `set_pipeline_label`) defined by `skills/om-setup-agent-pipeline/references/trackers/TEMPLATE.md`. Consumer repos hold committed, possibly team-edited copies at `.ai/trackers/<tracker>.md`.
 
 - **Breaking:** renaming an operation, changing an operation's inputs/outputs, removing a guard, referencing a new operation from a skill without adding it to the template and shipped descriptors.
 - **Required path:** add new operations to `TEMPLATE.md` and every shipped descriptor in the same PR; skills must degrade gracefully (documented fallback) when running against an older descriptor copy that lacks a newly added operation.
+
+The claim additions retain legacy comment prefixes and append run/state/ref
+fields. Git-host **get-lock**, **acquire-lock** and **release-lock** are additive
+operations required by all shipped descriptors (split PRs delegate). Older Git-host
+custom descriptors stop until upgraded; never silently substitute comment locks
+on permission or operation failure. Providers explicitly lacking an atomic
+primitive retain **claim-winner** / **withdraw-claim** and complete-list/edit
+fallback. Same-login re-entry requires run/comment identity plus exact ref SHA in
+atomic mode. Verified `in-progress` remains mandatory, even when assignment is
+unavailable. The optional human-only `claim-reset` label conditionally retires
+older generations; expected-SHA lease deletion preserves successors. Upgrade all
+claimers together. See `UPGRADE_NOTES.md` for permissions and migration limits.
 
 ### 4. The browser-provider operations contract
 
@@ -53,10 +77,12 @@ hold committed, possibly team-edited copies at `.ai/browsers/<provider>.md`.
 
 ### 5. Cross-skill file formats
 
+- **Atomic GitHub lock metadata v1** (`refs/om-locks/{kind}-{number}` to a metadata commit with message header `om-claim-v1` and JSON `repo`, `kind`, `item`, `runId`, `actor`; generation is the immutable commit SHA). Readers reject unknown metadata and never delete a different generation. Comments carry additive `Claim-Lock`/`Claim-Lock-SHA` audit fields.
 - **Execution-plan `## Progress` section** (`- [ ]` / `- [x]` checklists with `N.M` step ids and ` — <sha>` suffixes) — written by `om-auto-create-pr`, parsed by `om-auto-continue-pr`.
 - **PR body `Tracking plan:` and `Status:` lines** — written by `om-auto-create-pr`, parsed by `om-auto-continue-pr` and the loop skills.
 - **`<paths.qa>/test-env.json`** — written by `om-prepare-test-env`, consumed by `om-auto-qa-pr` and `om-integration-tests`.
 - **Generated launcher scripts in `<paths.scripts>/`** — created by `om-prepare-test-env`, re-run by later runs and other skills.
+- **Spec `## 📝 Delta` section and capability specs** (`### Capability: <slug>` blocks with `#### ADDED|MODIFIED|REMOVED Requirement: <name>`, `##### Scenario:` + `WHEN`/`THEN`, `Frozen by:` lines; living files `<paths.specs>/capabilities/<slug>.md` with `## Requirement:` sections ending in `Source: <spec path>`) — written by `om-spec-writing` (and `om-auto-write-spec` through it), applied by `om-auto-implement-spec`'s archive step, excluded from spec name matching by every `spec-resolution.md` copy. The section is optional: specs without it stay implementable.
 - **Chaining reference lines** (`PR: #<number> (link: <url>)`, `Issue: #<number> (link: <url>)`, `Spec: <path>`) — emitted at the end of every PR-producing/-driving skill's final report, parsed by the next skill in a chain and by session orchestrators (e.g. cezar).
 - **Harness review result version 1** (`review-result.json`) — written by `om-harness`, rendered into the reviewer-status table and model-by-finding matrix.
 - **Harness code-review packet version 1** (`code-review-packet.schema.json`) — binds a diagnosis, spec, or implementation subject to the installed `om-code-review` rubric, resolved repository rules, criteria, and host validation evidence.
@@ -65,6 +91,7 @@ hold committed, possibly team-edited copies at `.ai/browsers/<provider>.md`.
 - **Harness packet gate evidence version 1** (`packet-gate.schema.json`) — binds acceptance evidence to a packet id and reviewed diff SHA-256.
 - **Staged handoff markers** (`WORKTREE=<absolute path>`, unchanged starting `HEAD`, branch, staged-path list, and issue-claim state) — written by `om-fix-issue` and `om-implement-feature` for a human publication decision.
 - **Routing lines from `om-brainstorm`** (`Next: none` | `Next: om-<skill> <args>`, plus `Brief: <repo-relative path>` when a handoff brief was written) — emitted at the end of its final report, parsed by session orchestrators to route the follow-up run. The `— brief: <path>` suffix inside the args is read by the routed skill (`om-prepare-issue`, `om-auto-write-spec`, `om-spec-writing`, `om-auto-create-pr`), which ingests the brief file and makes its payload durable per the brief lifecycle in `om-brainstorm/references/exit-ramps.md`. Additive; no existing consumer changes.
+- **The `Next:` line from `om-help`** (`Next: none` | `Next: om-<skill> <args>`) — the same marker shape as `om-brainstorm`'s, emitted at the end of every answer and parsed by session orchestrators the same way. `om-help` never emits the other chaining lines (`PR:`/`Issue:`/`Spec:`) — it is read-only and produces none of those artifacts — so this is its one protected marker.
 
 The product brief written by `om-discover` keeps its existing section headings, ids, source tags, table fields and output markers (`Product brief:`, `Coverage:`, `Collection plan:`, `Next:`). The Decision summary and additional table columns are optional for readers of older briefs. Read canonical sections and follow their id/source references; a recorded scope choice is not evidence of demand. Coverage retains its legacy tagged-line scope, excluding Hypotheses to test. The separate synthetic-hypothesis header note explains that exclusion without changing the counter's meaning or invalidating older briefs that lack the note.
 
@@ -99,6 +126,11 @@ The pipeline/category/meta/priority/risk groups, their exclusivity rules, and th
 
 - **Breaking:** renaming a label, changing a group's exclusivity, weakening the QA gate rule.
 - **Required path:** additive labels only; renames need a documented migration note and support for both names in the skills for one release cycle.
+
+Renaming the acceptance label `accepted` to `human-triage-accepted`
+follows the rename path: both count, with identical human and core
+provenance checks, through the 1.3 release cycle, and release 1.4.0 removes
+the legacy name (`UPGRADE_NOTES.md`).
 
 Adding the `ci-monitoring` meta label is additive and follows that path: it is a new
 meta label (never a pipeline label, so exclusivity is untouched), every skill applies
@@ -142,3 +174,14 @@ Codex reviewer invocations derive a strict temporary Structured Outputs schema
 without changing the public provider schema. `version` stays optional for
 legacy command and HTTP adapters; only the Codex-specific invocation schema
 requires integer `version: 1` along with the other declared properties.
+
+GitLab and Forgejo now implement the existing atomic operations instead of
+returning `UNSUPPORTED`; refresh their committed descriptors and every claimer
+together. Names/signatures stay intact. GitLab reserves lock branches under
+`refs/heads/om-locks/`; Forgejo uses `refs/om-locks/`. These providers bind `repo`
+to the canonical web URL including host, add the API-verified `baseSha`, use
+empty-tree/no-parent metadata, and return `createdAt: null` because Git
+commit dates do not prove server receipt. Optional `metadataCreatedAt` is only
+diagnostic; consumers must block time-based/UI recovery without a server audit.
+Explicit authorized force recovery and exact-generation release remain available.
+No permission/transport-error fallback or automatic credential/pipeline changes.

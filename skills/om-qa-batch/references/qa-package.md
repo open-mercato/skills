@@ -21,7 +21,7 @@ per-PR fields of `references/cut.md` C4. `BATCH_JSON`:
 
 ```json
 {
-  "name": "<batch branch>", "date": "<YYYY-MM-DD[-N]>",
+  "name": "<batch branch>", "date": "<BATCH_ID: YYYY-MM-DD[-N]>",
   "baseBranch": "<base>", "baseSha": "<TO, 40 hex>", "from": "<FROM, 40 hex>",
   "fromNote": "<one sentence: which C3 source, and for source 3 the previous batch, its merge commit and cut base>",
   "stabilizer": "<login>", "recordPath": "<record path>", "greenTag": "<green prefix><date>",
@@ -44,8 +44,10 @@ so the tester-side run and `om-qa-buddy` can start from it.
 | Risk / priority | The PR's `risk-*` / `priority-*` label; none → `unset` (ranked as medium). |
 | 👤 | The PR carries the human QA gate label (`qaGateLabel` when it is not `needs-qa`). |
 | 🗄 migration | A changed file matches `qaBatch.migrationPaths` (default `**/migrations/**`); listed again under Migrations so the smoke checks they applied. |
-| What changed | First paragraph of the PR body section headed Summary / What changed / Description / Why / Overview / TL;DR, else of the body's first non-testing section; markdown stripped, 240 characters. None → "no description; read the diff". |
-| Test steps | The review automation's QA instructions comment (link, P0 count, first P0 step); else the first item of a Testing / How to test / QA / Verification section of the body; else "none written". Never invented. |
+| What changed | First paragraph of the PR body section headed Summary / What changes / What changed / Changes / Description / Why / Overview / Goal / Context / Motivation / TL;DR, else of the body's first non-testing section; markdown stripped, 240 characters. None → "no description; read the diff". |
+| Test steps | The review automation's QA instructions comment (link, P0 count, first P0 step); else the first item of a body section headed Test / Tests / Testing / Test plan / How to test / QA / Validation / Verification / Manual QA / Steps to verify; else "none written". Never invented. |
+| Headings | Compared case-insensitively after dropping leading emoji, numbering and punctuation (`## 🧪 Validation`, `### 2. Tests`); plurals match. A heading matching both lists counts as test steps. |
+| Mentions | `@login` in titles and body text is rendered as code (`` `@login` ``) so the package pings nobody; authors are listed without `@`. |
 | Why | The classifier's reasons, verbatim. |
 
 Order: must test and spot check are grouped by area; areas with the

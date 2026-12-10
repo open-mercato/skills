@@ -74,6 +74,7 @@ QA_BATCH=$(jq -ce '
      recordPath:($b | default("recordPath"; ".ai/runs/{date}-qa-batch.md")),
      allowedCutters:($b | default("allowedCutters"; [])),
      allowedCuttersFile:(if ($b | has("allowedCuttersFile")) then $b.allowedCuttersFile else null end),
+     allowedCuttersName:($b | default("allowedCuttersName"; "ALLOWED_LOGINS")),
      migrationPaths:($b | default("migrationPaths"; ["**/migrations/**"]))}
   end
   | if (.branchPrefix|type)=="string" and (.branchPrefix|test("^[A-Za-z0-9._-]+/$"))
@@ -89,6 +90,7 @@ QA_BATCH=$(jq -ce '
      and (.recordPath|type)=="string" and (.recordPath|test("^[A-Za-z0-9._-][A-Za-z0-9._/{}-]*$")) and (.recordPath|contains("{date}")) and (.recordPath|contains("..")|not)
      and (.allowedCutters|type)=="array" and all(.allowedCutters[];type=="string" and test("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"))
      and (.allowedCuttersFile==null or ((.allowedCuttersFile|type)=="string" and (.allowedCuttersFile|test("^[A-Za-z0-9._-][A-Za-z0-9._/-]*$")) and (.allowedCuttersFile|contains("..")|not)))
+     and (.allowedCuttersName|type)=="string" and (.allowedCuttersName|test("^[A-Za-z_$][A-Za-z0-9_$]*$"))
      and (.migrationPaths|type)=="array" and all(.migrationPaths[];type=="string" and length>0)
      and ([.inProgressLabel,.blockerLabel] + .bugLabels | all(.[]; . as $l | all($reserved[]; . != $l)))
     then . else error("Invalid qaBatch") end' "$CONFIG") || { echo "Invalid qaBatch config" >&2; exit 1; }
@@ -116,7 +118,8 @@ HUMAN_QA_POLICY=$(jq -c '.humanQaPolicy // {}' "$CONFIG")   # read by the classi
   other branches under `branchPrefix` are never batches), batch PR title
   `chore(ci): QA batch {date}`, batch record `.ai/runs/{date}-qa-batch.md`,
   no cutter allow-list (`allowedCutters` `[]`, `allowedCuttersFile` null:
-  `--cut` warns that the account was not checked), migration paths
+  `--cut` warns that the account was not checked; `allowedCuttersName`
+  `ALLOWED_LOGINS` names the array parsed from that file), migration paths
   `**/migrations/**`. Teams with more than
   one tester set `testers`: with an empty list one tester's write action
   treats another's verdict as untrusted and withdraws a valid `qa-approved`.

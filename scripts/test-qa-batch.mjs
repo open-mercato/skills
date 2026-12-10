@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -155,15 +155,16 @@ assert.equal(defaults.batchTitle, 'chore(ci): QA batch {date}')
 assert.equal(defaults.recordPath, '.ai/runs/{date}-qa-batch.md')
 assert.deepEqual(defaults.allowedCutters, [])
 assert.equal(defaults.allowedCuttersFile, null)
+assert.equal(defaults.allowedCuttersName, 'ALLOWED_LOGINS')
 assert.deepEqual(defaults.migrationPaths, ['**/migrations/**'])
 assert.equal(JSON.parse(load({ qaBatch: { branchPrefix: 'batch/' } }).stdout).batchBranchPrefix, 'batch/qa-')
 const custom = { branchPrefix: 'batch/', greenTagPrefix: 'verified/', smoke: '.ai/qa/smoke.md', inProgressLabel: 'testing', bugLabels: ['bug', 'daily-qa'], blockerLabel: 'blocker', autoQaEvidenceLabels: ['qa-self-verified'], testers: ['qa-anna', 'Tester2'],
-  batchBranchPrefix: 'batch/daily-', batchTitle: 'QA batch {date}', recordPath: 'notes/{date}.md', allowedCutters: ['lead'], allowedCuttersFile: 'scripts/ci/guard.ts', migrationPaths: ['db/migrate/**'] }
+  batchBranchPrefix: 'batch/daily-', batchTitle: 'QA batch {date}', recordPath: 'notes/{date}.md', allowedCutters: ['lead'], allowedCuttersFile: 'scripts/ci/guard.ts', allowedCuttersName: 'CUTTERS', migrationPaths: ['db/migrate/**'] }
 assert.deepEqual(JSON.parse(load({ qaBatch: custom }).stdout), custom)
 for (const qaBatch of [[], 'x',
   ...['branchPrefix', 'greenTagPrefix', 'inProgressLabel', 'blockerLabel', 'bugLabels', 'autoQaEvidenceLabels', 'testers'].flatMap(key => [{ [key]: null }, { [key]: false }]), { branchPrefix: 'no-slash' }, { branchPrefix: '../x/' }, { bugLabels: [] }, { bugLabels: [''] }, { smoke: '' }, { blockerLabel: 'qa-approved' }, { inProgressLabel: 'qa-failed' },
   { batchBranchPrefix: 'other/qa-' }, { batchBranchPrefix: 'stabilize/../x' }, { batchTitle: 'no date' }, { recordPath: '/abs/{date}.md' }, { recordPath: '../{date}.md' }, { recordPath: 'runs/batch.md' },
-  { allowedCutters: ['x[bot]'] }, { allowedCuttersFile: '../guard.ts' }, { migrationPaths: [''] }, { migrationPaths: 'x' },
+  { allowedCutters: ['x[bot]'] }, { allowedCuttersFile: '../guard.ts' }, { allowedCuttersName: 'no spaces' }, { allowedCuttersName: '' }, { migrationPaths: [''] }, { migrationPaths: 'x' },
   { testers: 'qa-anna' }, { testers: [''] }, { testers: [1] }, { testers: ['ci-bot[bot]'] }, { testers: ['app/ci'] }, { testers: ['-x'] },
   ...['in-progress', 'ci-monitoring', 'needs-qa', 'skip-qa', 'merge-queue', 'qa', 'qa-self-verified',
     'automerge-signal-1-cr', 'automerge-signal-2-qa', 'automerge-signal-3-passes-local-ci-checks', 'risk-high', 'priority-high'].flatMap(label => [{ inProgressLabel: label }, { blockerLabel: label }, { bugLabels: ['bug', label] }])]) {
@@ -205,19 +206,87 @@ assert.match(body, /- \[ \] 👤 #101 feat\(sales\): quote validity — risk hig
 assert.match(body, /What changed: Quotes get a default validity period\./)
 assert.match(body, /First step: Open a quote and save it/)
 assert.match(body, /\[QA steps\]\(https:\/\/example\.test\/pr\/102#c1\) \(2×P0\)/)
-assert.ok(body.indexOf('#101') < body.indexOf('#102'), 'riskiest area first')
+const mustSection = body.split('## ⚠️ Must test')[1].split('## 🔍 Spot check')[0]
+assert.ok(mustSection.indexOf('#101') !== -1 && mustSection.indexOf('#102') !== -1)
+assert.ok(mustSection.indexOf('#101') < mustSection.indexOf('#102'), 'riskiest area first inside the must-test section')
 assert.match(body, /\*\*Migrations\*\* \(the smoke must show them applied\): #101\./)
 assert.match(body, /- \[ \] #55 Login fails/)
 assert.match(body, /\(no PR found\) cccccccccc direct push/)
 assert.match(body, /Excluded #9: earlier batch/)
 assert.match(body, /merge commit only[^\n]*Never squash, never rebase/)
 assert.match(body, /No PR — source or fix — is ever merged into this branch/)
-const tight = render({ ...packageInput, maxChars: body.length - 1 })
+// Many CI-only PRs with long titles: level 1 still overflows, level 2 collapses the list to numbers.
+const filler = Array.from({ length: 200 }, (_, index) => pr(1000 + index, { title: `chore(tooling): ${'long title '.repeat(10)}${index}`, labels: ['skip-qa'], files: [{ path: 'README.md', status: 'modified' }] }))
+const bigPrs = [...cutPrs, ...filler]
+const bigInput = { config, prs: bigPrs, classification: good({ config, batchBranch: 'stabilize/qa-2026-12-10', prs: bigPrs }), batch: batchInfo }
+const fullBig = render(bigInput)
+assert.equal(fullBig.status, 0, fullBig.stderr)
+const limit = 8000
+assert.ok(fullBig.stdout.length > limit, 'fixture must overflow the limit')
+const tight = render({ ...bigInput, maxChars: limit })
 assert.equal(tight.status, 0, tight.stderr)
+assert.ok(tight.stdout.length <= limit, `shortened package (${tight.stdout.length}) must fit maxChars`)
+assert.match(tight.stdout, /List shortened to fit the PR description/, 'level 2 collapses the all-PRs list')
+assert.match(tight.stdout, /- CI \+ smoke only: #103, #1000, #1001/)
 assert.match(tight.stdout, /What changed: Quotes get a default validity period/, 'must-test detail survives shortening')
+const level1 = render({ ...packageInput, maxChars: body.length - 1 })
+assert.equal(level1.status, 0, level1.stderr)
+assert.ok(level1.stdout.length <= body.length - 1)
+assert.doesNotMatch(level1.stdout, /List shortened/, 'level 1 keeps the full list when it fits')
+// Headings with emoji, numbering and plurals; mentions never ping; green prefix from config.
+const headingPrs = [
+  pr(201, { title: 'feat(a): one @someone', labels: ['qa-batch-check'], files: [{ path: 'src/a/A.tsx', status: 'modified' }], body: '## 🎯 What changes\n\nThanks @octo-cat for the idea.\n\n## 🧪 Validation\n\n- Run the flow' }),
+  pr(202, { title: 'fix(b): two', labels: ['qa-batch-check'], files: [{ path: 'src/b/B.tsx', status: 'modified' }], body: '### 2. Tests\n\n1. Click save' })
+]
+const headingOut = render({ config: { ...config, qaBatch: { greenTagPrefix: 'verified/' } }, prs: headingPrs, classification: good({ config, prs: headingPrs }), batch: { ...batchInfo, greenTag: undefined } })
+assert.equal(headingOut.status, 0, headingOut.stderr)
+assert.match(headingOut.stdout, /What changed: Thanks `@octo-cat` for the idea\./)
+assert.match(headingOut.stdout, /#201 feat\(a\): one `@someone`/)
+assert.match(headingOut.stdout, /First step: Run the flow/)
+assert.match(headingOut.stdout, /First step: Click save/)
+assert.doesNotMatch(headingOut.stdout, /none written/)
+assert.match(headingOut.stdout, /tag that head `verified\/2026-12-10`/)
+assert.doesNotMatch(headingOut.stdout.replace(/@lead/g, ''), /(^|[^`])@[a-z]/m, 'no live mentions besides the stabilizer')
+assert.doesNotMatch(read('skills/om-qa-batch/scripts/render-package.mjs'), /localeCompare/)
 assert.notEqual(render({ ...packageInput, batch: { ...batchInfo, from: 'short' } }).status, 0)
 assert.notEqual(render({ ...packageInput, maxChars: 100 }).status, 0)
 console.log('PASS: --cut QA package renders deterministically with must-test detail kept')
+
+// --cut: the cutter allow-list is parsed, never grepped.
+const cutters = fileURLToPath(new URL('../skills/om-qa-batch/scripts/allowed-cutters.mjs', import.meta.url))
+const guard = [
+  "// 'mallory' was removed from the list",
+  "export const DENIED_LOGINS = new Set(['eve'])",
+  "export const ALLOWED_LOGINS: Set<string> = new Set([",
+  "  'Lead',",
+  "  /* 'trudy' */ 'qa-anna',",
+  "])",
+  "const fixture = { login: 'oscar' }"
+].join('\n')
+const allowed = (login, text = guard, name = 'ALLOWED_LOGINS', file = '-') => spawnSync(process.execPath, [cutters, file, name, login], { encoding: 'utf8', input: text }).status
+assert.equal(allowed('lead'), 0)
+assert.equal(allowed('qa-anna'), 0)
+for (const login of ['mallory', 'eve', 'trudy', 'oscar']) assert.equal(allowed(login), 1, login + ' must not pass')
+assert.equal(allowed('lead', 'const OTHER = []'), 2, 'missing list is an error, never allowed')
+assert.equal(allowed('lead', guard, 'bad name'), 2)
+const jsonDir = mkdtempSync(join(tmpdir(), 'cutters-'))
+try {
+  const jsonFile = join(jsonDir, 'core-team.json')
+  writeFileSync(jsonFile, JSON.stringify({ logins: ['Lead'] }))
+  assert.equal(allowed('lead', '', 'ALLOWED_LOGINS', jsonFile), 0)
+  assert.equal(allowed('eve', '', 'ALLOWED_LOGINS', jsonFile), 1)
+} finally { rmSync(jsonDir, { recursive: true, force: true }) }
+const cut = read('skills/om-qa-batch/references/cut.md')
+assert.doesNotMatch(cut, /\$\{GREEN_PREFIX\}\$\{DATE\}|open batch \$DATE|--sort=-refname/, 'one BATCH_ID for branch, record, commit and tag')
+assert.match(cut, /git commit -m "docs\(runs\): open batch \$BATCH_ID"/)
+assert.ok(cut.indexOf('git fetch origin "$BASE_BRANCH" --tags --prune') < cut.indexOf('git show "origin/$BASE_BRANCH:$ALLOWED_CUTTERS_FILE"'), 'fetch before reading the base')
+assert.match(cut, /isCrossRepository/)
+assert.match(read('skills/om-qa-batch/references/batch-window.md'), /`isCrossRepository` false/)
+// The documented green-tag sort orders -10 after -9 and ignores other names.
+const tagSort = cut.match(/git for-each-ref --format='%\(refname:short\)' "refs\/tags\/\$GREEN_PREFIX" \|\n([\s\S]*?)\n```/)[1]
+const sorted = spawnSync('bash', ['-c', `printf '%s\\n' green/2026-12-04 green/2026-12-04-9 green/2026-12-04-10 green/2026-12-03-2 green/notes | ${tagSort}`], { encoding: 'utf8', env: { ...process.env, GREEN_PREFIX: 'green/' } })
+assert.equal(sorted.stdout.trim(), 'green/2026-12-04-10', sorted.stderr)
+console.log('PASS: --cut parses the cutter allow-list, keeps one batch id and ignores fork batches')
 
 const skill = read('skills/om-qa-batch/SKILL.md')
 const writes = read('skills/om-qa-batch/references/tracker-writes.md')

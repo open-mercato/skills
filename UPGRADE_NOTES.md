@@ -33,7 +33,9 @@ against them — not against the copies shipped in this repo:
 - New optional `qaBatch` keys with defaults: `batchTitle`
   (`chore(ci): QA batch {date}`), `recordPath`
   (`.ai/runs/{date}-qa-batch.md`), `allowedCutters` (`[]`),
-  `allowedCuttersFile` (`null`), `migrationPaths` (`["**/migrations/**"]`).
+  `allowedCuttersFile` (`null`), `allowedCuttersName` (`ALLOWED_LOGINS`),
+  `migrationPaths` (`["**/migrations/**"]`). Batch detection also requires a
+  same-repository head, so fork PRs are never batches.
   Set `allowedCutters` or `allowedCuttersFile` when a contribution guard
   restricts PR authors.
 - The documented merge-back is a merge commit pinned to the green-tagged

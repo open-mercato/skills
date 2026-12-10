@@ -68,8 +68,8 @@ happen only through the explicit `--cut` (stabilizer) and `--start`,
    `--cut` combines with nothing but `--from` and `--stabilizer`.
 
 C. **`--cut`: open a batch (stabilizer).** Replaces steps 1-10; detail in
-   `references/cut.md`. (C1) Refuse while any open PR's head starts with
-   `qaBatch.batchBranchPrefix`. (C2) Check the cutter is a human account the
+   `references/cut.md`. (C1) Refuse while any open same-repository PR's head
+   starts with `qaBatch.batchBranchPrefix` (fork PRs are never batches). (C2) Check the cutter is a human account the
    contribution guard allows (`allowedCutters` / `allowedCuttersFile`).
    (C3) Range `FROM..TO`: `TO` = the base tip; `FROM` = `--from`, else the
    last green tag of the most recently merged batch, else — that batch
@@ -77,12 +77,14 @@ C. **`--cut`: open a batch (stabilizer).** Replaces steps 1-10; detail in
    in the record), else stop for `--from`. (C4) Enumerate and classify
    with steps 2-4, then render the QA package with
    `scripts/render-package.mjs` (`references/qa-package.md`). (C5) Branch
-   `<batchBranchPrefix><date>` from the base tip and commit only the record
+   `<batchBranchPrefix><BATCH_ID>` (the date, `-2`… for a later batch that
+   day; one id for branch, record, title and tag) from the base tip and
+   commit only the record
    `qaBatch.recordPath`. (C6) Push it and **create-pr** into the base, ready
    for review, titled `qaBatch.batchTitle`, body = the package. Report the
    PR and the lifecycle the stabilizer follows: one QA pass, fixes only as
-   commits on the batch branch, `green/<date>` tag on a stable verdict
-   (never skipped), merge back with a merge commit only.
+   commits on the batch branch, `<greenTagPrefix><BATCH_ID>` tag on a
+   stable verdict (never skipped), merge back with a merge commit only.
 
 1. **Resolve the batch and its range.** Find the batch PR (or take
    `--range` / `--since`), read its head SHA, and find where the previous

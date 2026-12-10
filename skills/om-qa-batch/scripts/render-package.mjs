@@ -21,6 +21,7 @@ const config = isObject(input.config) ? input.config : {}
 const qaBatch = isObject(config.qaBatch) ? config.qaBatch : {}
 const migrationGlobs = qaBatch.migrationPaths === undefined ? ['**/migrations/**'] : qaBatch.migrationPaths
 if (!Array.isArray(migrationGlobs) || migrationGlobs.some(glob => typeof glob !== 'string' || glob.length === 0)) fail('qaBatch.migrationPaths must be an array of nonempty globs')
+const greenPrefix = typeof qaBatch.greenTagPrefix === 'string' && qaBatch.greenTagPrefix.length > 0 ? qaBatch.greenTagPrefix : 'green/'
 const maxChars = Number.isSafeInteger(input.maxChars) && input.maxChars > 0 ? input.maxChars : 60000
 
 const globToRegExp = glob => {
@@ -64,14 +65,18 @@ const oneLine = text => String(text ?? '')
   .replace(/[*_`>#|]/g, '')
   .replace(/\s+/g, ' ')
   .trim()
+  // Neutralise mentions: a code span never notifies anyone.
+  .replace(/(^|[^A-Za-z0-9_`/.])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\/[A-Za-z0-9._-]+)?)/g, '$1`@$2`')
 const clip = (text, limit) => text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + '…'
 
+// Heading text for matching: lowercase, leading emoji / numbering / punctuation dropped.
+const normalizeHeading = text => oneLine(text).toLowerCase().replace(/^[^a-z]+/, '').replace(/[:.]+$/, '').trim()
 // Split a markdown body into [{heading, text}] sections; text before the first heading has heading ''.
 const sections = body => {
   const out = [{ heading: '', lines: [] }]
   for (const line of String(body ?? '').replace(/\r\n/g, '\n').split('\n')) {
     const heading = line.match(/^#{1,6}\s+(.*)$/)
-    if (heading) out.push({ heading: oneLine(heading[1]).toLowerCase(), lines: [] })
+    if (heading) out.push({ heading: normalizeHeading(heading[1]), lines: [] })
     else out.at(-1).lines.push(line)
   }
   return out.map(section => ({ heading: section.heading, text: section.lines.join('\n') }))
@@ -90,11 +95,11 @@ const firstListItem = text => {
   }
   return firstParagraph(text)
 }
-const WHAT = /^(summary|what changed|what|changes|description|why|overview|tl;?dr)\b/
-const STEPS = /^(test(ing)?( plan| steps| notes)?|how to (test|verify|qa)|qa( steps| notes)?|verification|manual (test|qa)|steps to (test|verify))\b/
+const WHAT = /^(summary|summaries|what('?s)? (changes?|changed)|changes?|changelog|description|why|overview|goals?|context|motivation|tl;?dr)\b/
+const STEPS = /^(tests?|testing|test (plans?|steps?|notes?|instructions?)|how to (test|verify|qa|check)|qa\b|validation|verification|verify|manual (tests?|testing|qa)|steps to (test|verify|reproduce))\b/
 const whatChanged = pr => {
   const parts = sections(pr?.body)
-  const named = parts.find(part => WHAT.test(part.heading) && firstParagraph(part.text))
+  const named = parts.find(part => WHAT.test(part.heading) && !STEPS.test(part.heading) && firstParagraph(part.text))
   const text = named ? firstParagraph(named.text) : firstParagraph(parts.find(part => !STEPS.test(part.heading) && firstParagraph(part.text))?.text ?? '')
   return text ? clip(text, 240) : 'no description; read the diff'
 }
@@ -134,13 +139,15 @@ const describe = entry => {
     steps: testSteps(pr)
   }
 }
+// Code-point order, independent of the host locale, so output stays byte-identical.
+const compareText = (left, right) => left < right ? -1 : left > right ? 1 : 0
 const byRisk = (left, right) => riskRank(left.risk) - riskRank(right.risk) || priorityRank(left.priority) - priorityRank(right.priority) || left.number - right.number
 const groupByArea = items => {
   const groups = new Map()
   for (const item of items) groups.set(item.area, [...(groups.get(item.area) ?? []), item])
   return [...groups.entries()]
     .map(([area, list]) => ({ area, list: list.sort(byRisk) }))
-    .sort((left, right) => byRisk(left.list[0], right.list[0]) || right.list.length - left.list.length || left.area.localeCompare(right.area))
+    .sort((left, right) => byRisk(left.list[0], right.list[0]) || right.list.length - left.list.length || compareText(left.area, right.area))
 }
 
 const buckets = classification.buckets
@@ -159,7 +166,7 @@ const unavailable = (batch.unavailable ?? []).filter(Number.isSafeInteger).sort(
 const excluded = (batch.excluded ?? []).filter(item => Number.isSafeInteger(item?.number))
 const blockers = (batch.openBlockers ?? []).filter(item => Number.isSafeInteger(item?.number))
 const short = sha => sha.slice(0, 10)
-const count = (list, key) => { const map = new Map(); for (const item of list) map.set(item[key], (map.get(item[key]) ?? 0) + 1); return [...map.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))) }
+const count = (list, key) => { const map = new Map(); for (const item of list) map.set(item[key], (map.get(item[key]) ?? 0) + 1); return [...map.entries()].sort((a, b) => b[1] - a[1] || compareText(String(a[0]), String(b[0]))) }
 
 const flags = item => item.human ? '👤 ' : ''
 const meta = item => [`risk ${item.risk}`, `priority ${item.priority}`, item.migration ? '🗄 migration' : null, item.issues.length ? `issues ${item.issues.map(n => '#' + n).join(', ')}` : null, item.steps.label].filter(Boolean).join(' · ')
@@ -209,7 +216,7 @@ const render = level => {
   if (optional.length) out.push('', `<details><summary>Optional (${optional.length}): only if time remains</summary>`, '', areaSections(optional, false), '', '</details>')
   out.push('', `<details><summary>✅ All PRs in the range (${all.length})</summary>`, '')
   if (level < 2) {
-    for (const group of groupByArea(all)) out.push(`**${group.area}** (${group.list.length})`, '', ...group.list.map(item => `- #${item.number} ${item.title} — ${[item.author ? '@' + item.author : null, item.mergedAt ? 'merged ' + item.mergedAt : null, item.part].filter(Boolean).join(' · ')}`), '')
+    for (const group of groupByArea(all)) out.push(`**${group.area}** (${group.list.length})`, '', ...group.list.map(item => `- #${item.number} ${item.title} — ${[item.author ? 'by ' + item.author : null, item.mergedAt ? 'merged ' + item.mergedAt : null, item.part].filter(Boolean).join(' · ')}`), '')
   } else {
     for (const part of ['Must test', 'Spot check', 'Optional', 'Covered by human QA', 'Covered by automatic QA', 'CI + smoke only']) {
       const numbers = all.filter(item => item.part === part).map(item => item.number).sort((a, b) => a - b)
@@ -224,8 +231,8 @@ const render = level => {
   out.push('', '## 🚀 Lifecycle', '')
   out.push(`- **One QA pass** on this batch. Blockers become issues and a comment here mentioning @${batch.stabilizer}.`)
   out.push(`- **Fix forward:** only the stabilizer pushes fix commits onto \`${batch.name}\`. No PR — source or fix — is ever merged into this branch.`)
-  out.push(`- **Green tag:** after a STABLE verdict on a head with a green full suite, tag that head \`${batch.greenTag ?? 'green/' + batch.date}\` and push the tag. Never skip it: the next batch's range starts there.`)
-  out.push(`- **Merge back** into \`${batch.baseBranch}\` with a merge commit only, pinned to the tagged head. Never squash, never rebase.`)
+  out.push(`- **Green tag:** after a STABLE verdict on a head with a green full suite, tag that head \`${batch.greenTag ?? greenPrefix + batch.date}\` and push the tag. Never skip it: the next batch's range starts there.`)
+  out.push(`- **Merge back** into \`${batch.baseBranch}\` with a merge commit only, pinned to the tagged head (after a merge-back conflict: to the resolved head once its full suite is green). Never squash, never rebase.`)
   return out.join('\n') + '\n'
 }
 

@@ -8,34 +8,57 @@ batch branch. It never tags, merges, refreshes or labels PRs in the range.
 
 Values come from the `qaBatch` config loaded in step 0: `BATCH_PREFIX`
 (`qaBatch.batchBranchPrefix`, default `<branchPrefix>qa-`), `GREEN_PREFIX`
-(`greenTagPrefix`), `RECORD` (`recordPath`, `{date}` substituted), `TITLE`
-(`batchTitle`, `{date}` substituted), `allowedCutters`, `allowedCuttersFile`.
-Validate every interpolated value as in `references/agentic-setup.md`.
+(`greenTagPrefix`), `RECORD` (`recordPath`, `{date}` = `BATCH_ID`), `TITLE`
+(`batchTitle`, `{date}` = `BATCH_ID`), `allowedCutters`, `allowedCuttersFile`,
+`allowedCuttersName`. Validate every interpolated value as in
+`references/agentic-setup.md`.
+
+**Batch PRs are same-repository PRs.** Everywhere this skill looks for a
+batch (open, merged, earlier), a PR counts only when its head branch starts
+with `BATCH_PREFIX` **and** its head repository is the base repository
+(**get-pr** / **list-prs** fields `isCrossRepository`, `headRepositoryOwner`:
+not cross-repository). A fork can name a branch `stabilize/qa-x`; such a PR
+never blocks a cut, is never picked as the batch and never moves a range —
+list it in the report as an ignored fork PR. For a merged batch that sets a
+range start (C3), also require its title to match `batchTitle` with a date
+and its record file to exist at its head; otherwise skip it and say why.
 
 ## C1. Refuse when a batch is open
 
 **list-prs** state open over the complete result set (page as in
-`references/batch-window.md` step 1), then keep the PRs whose head branch
-starts with `BATCH_PREFIX` — that exact prefix, never only
-`qaBatch.branchPrefix`: other branches under that prefix (CI-fix bots,
-ad-hoc stabilization) are not batches. Any match → stop:
+`references/batch-window.md` step 1), requesting `number,headRefName,isCrossRepository,headRepositoryOwner`,
+then keep the same-repository PRs whose head branch starts with
+`BATCH_PREFIX` — that exact prefix, never only `qaBatch.branchPrefix`:
+other branches under that prefix (CI-fix bots, ad-hoc stabilization) are
+not batches. Any match → stop:
 `⛔ Batch #<n> (<head>) is still open; one batch at a time. Finish it (tag, merge back) or close it first.`
 Unverifiable completeness of the list is a blocker, never "no batch".
 
 ## C2. Preflight the cutter
 
-1. **current-user** must be a human login, not a bot or automation
+1. The working tree must be clean; refuse otherwise (never stash for the
+   user). Then fetch, before anything reads the base:
+   `git fetch origin "$BASE_BRANCH" --tags --prune`.
+2. **current-user** must be a human login, not a bot or automation
    identity (the batch PR author is the stabilizer and is refused the
    verdict later, so an automation author would orphan the batch).
-2. **Allowed account.** The repository's contribution guard may refuse PRs
+3. **Allowed account.** The repository's contribution guard may refuse PRs
    from unknown authors. When `allowedCutters` is non-empty, the login must
    be in it (case-insensitive). Otherwise, when `allowedCuttersFile` is set,
-   the file at that path on `origin/$BASE_BRANCH` must contain the login as a
-   quoted string literal (`"login"` or `'login'`, case-insensitive). No
-   match → stop and name the file; open no PR from an account the guard
-   rejects. Neither set → warn that the account was not checked.
-3. The working tree must be clean; refuse otherwise (never stash for the
-   user). Fetch: `git fetch origin "$BASE_BRANCH" --tags --prune`.
+   parse the allow-list itself from the fetched base, never grep the file:
+
+   ```bash
+   git show "origin/$BASE_BRANCH:$ALLOWED_CUTTERS_FILE" |
+     node scripts/allowed-cutters.mjs - "$ALLOWED_CUTTERS_NAME" "$LOGIN"
+   ```
+
+   (for a `.json` file pass a path ending in `.json` instead of `-`, e.g.
+   a temp file). The helper reads only the array assigned to
+   `allowedCuttersName` (default `ALLOWED_LOGINS`), or a JSON array /
+   `logins` / `members` list; comments, deny-lists and fixtures never
+   count. Exit 1 → stop and name the file; open no PR from an account the
+   guard rejects. Exit 2 (no list found) → stop: the check could not run.
+   Neither key set → warn that the account was not checked.
 
 ## C3. Work out the range
 
@@ -45,17 +68,30 @@ earlier one was skipped:
 
 1. **`--from <sha>`** given → use it after `git cat-file -e "<sha>^{commit}"`;
    the record says it was set by hand.
-2. **The last green tag.** The newest tag under `GREEN_PREFIX` by its date
-   suffix (`git for-each-ref --sort=-refname --format='%(refname:short)' "refs/tags/$GREEN_PREFIX"`),
-   resolved with `git rev-parse "<tag>^{commit}"`. Use it only when it
+2. **The last green tag.** The newest tag named
+   `<GREEN_PREFIX>YYYY-MM-DD[-N]`, ordered by date, then by `N` numerically
+   (no suffix = 1), so `-10` sorts after `-9`; other names are ignored:
+
+   ```bash
+   git for-each-ref --format='%(refname:short)' "refs/tags/$GREEN_PREFIX" |
+     awk -v p="$GREEN_PREFIX" 'index($0, p) == 1 {
+       id = substr($0, length(p) + 1)
+       if (id !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9](-[0-9]+)?$/) next
+       n = (length(id) > 10) ? substr(id, 12) + 0 : 1
+       print substr(id, 1, 10), n, $0 }' |
+     sort -k1,1r -k2,2nr | head -1 | cut -d' ' -f3
+   ```
+
+   Resolve it with `git rev-parse "<tag>^{commit}"`. Use it only when it
    belongs to the **most recently merged batch** (below): it points at that
    batch's head or a commit of that batch PR (its `commits`). A green tag
    older than the most recently merged batch means that batch merged back
    without one → source 3. No batch merged yet → the newest tag as is.
 3. **The previous batch merged without a green tag.** The most recently
-   merged batch is the newest PR with state merged, base `$BASE_BRANCH` and
-   head starting with `BATCH_PREFIX` (**list-prs** state merged, then
-   **get-pr** with `number,headRefName,headRefOid,mergeCommit,mergedAt,commits`).
+   merged batch is the newest same-repository PR with state merged, base
+   `$BASE_BRANCH`, head starting with `BATCH_PREFIX`, a `batchTitle` title
+   and a record at its head (**list-prs** state merged, then
+   **get-pr** with `number,title,headRefName,headRefOid,isCrossRepository,headRepositoryOwner,mergeCommit,mergedAt,commits`).
    Find its merge commit on the base (`mergeCommit`) and its cut base: the
    `Base:` line of its record file at its head
    (`git show "<headRefOid>:<its record path>"`, fetching `pull/<n>/head`
@@ -91,21 +127,30 @@ Then render: `references/qa-package.md`.
 
 ## C5. Branch, record, commit
 
+`BATCH_ID` is the one identifier of this batch: the UTC date, plus `-2`,
+`-3`, … for a second or later batch the same day. It is used for the
+branch, the record, the title, the commit, the green tag and the package —
+never the bare date.
+
 ```bash
 DATE=$(date -u +%Y-%m-%d)
-NAME="${BATCH_PREFIX}${DATE}"   # second batch the same day: -2, -3, …
+BATCH_ID="$DATE"; n=1
+while git ls-remote --exit-code --heads origin "${BATCH_PREFIX}${BATCH_ID}" >/dev/null ||
+      git rev-parse -q --verify "refs/tags/${GREEN_PREFIX}${BATCH_ID}" >/dev/null; do
+  n=$((n + 1)); BATCH_ID="$DATE-$n"
+done
+NAME="${BATCH_PREFIX}${BATCH_ID}"
 ```
 
-If `NAME` exists on the remote (`git ls-remote --exit-code --heads origin "$NAME"`)
-or as any earlier PR's head, append `-2`, `-3`, … to `NAME`, the record
-date and the title, until free. Then:
+Also skip an id already used as any earlier PR's head (**list-prs** state
+all, head `NAME`). Then substitute `BATCH_ID` into `RECORD` and `TITLE`:
 
 ```bash
 git switch -c "$NAME" "origin/$BASE_BRANCH"
 mkdir -p "$(dirname "$RECORD")"
 # write $RECORD from the Batch record template (references/report-templates.md)
 git add "$RECORD"
-git commit -m "docs(runs): open batch $DATE"
+git commit -m "docs(runs): open batch $BATCH_ID"
 ```
 
 The record is the only change on top of the base; the host refuses a PR
@@ -146,16 +191,21 @@ description. The stabilizer follows it by hand:
    PRs nor fix PRs. A new head needs a `--retest` and a new verdict.
 3. **Green tag — never skip it.** On a STABLE verdict whose `QA head:` is
    the current batch head and with a green full suite on that head:
-   `git tag "${GREEN_PREFIX}${DATE}" "<QA head>"` and
-   `git push origin "${GREEN_PREFIX}${DATE}"`. The tag never moves. Without
+   `git tag "${GREEN_PREFIX}${BATCH_ID}" "<QA head>"` and
+   `git push origin "${GREEN_PREFIX}${BATCH_ID}"`. The tag never moves. Without
    it the next cut falls back to C3 source 3 and the release cut has no
    verified commit.
-4. **Merge back with a merge commit only.** Merge the batch PR into the base
-   with the host's merge-commit method, pinned to the tagged head (the
-   head-SHA guard refuses when anything was pushed after the verdict).
-   Never squash and never rebase: a merge commit keeps the green-tagged
-   commit on the base's history. When the base's rules allow only squash,
-   stop and get the rule changed for batch PRs; do not fall back to squash.
-5. **Merge-back conflict.** Tag first, then merge the base into the batch
-   and resolve; the verdict stays on the tagged commit
-   (`references/tracker-writes.md`, merge-back conflict fix).
+4. **Merge back with a merge commit only**, pinned with the head-SHA guard
+   to the **merge head**: the tagged QA head, or — after step 5 — the
+   resolved head. Anything else pushed after the verdict makes the guard
+   refuse, and needs a new verdict. Never squash and never rebase: a merge
+   commit keeps the green-tagged commit on the base's history. When the
+   base's rules allow only squash, stop and get the rule changed for batch
+   PRs; do not fall back to squash.
+5. **Merge-back conflict.** Tag the QA head first, then merge the base into
+   the batch and resolve. The verdict stays on the tagged commit, with no
+   retest, when every commit after the tag is a verified merge of the base
+   (`references/tracker-writes.md`, merge-back conflict fix). Wait for the
+   full suite to pass on the resolved head, then merge as in step 4 pinned
+   to that resolved head; the base PRs the resolution brings in are tested
+   in the next batch, whose range starts at this tag.

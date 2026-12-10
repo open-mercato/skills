@@ -32,3 +32,9 @@ jobs:
         run: node scripts/test-issue-triage.mjs
       - name: Spec Delta and capability-spec contract
         run: node scripts/test-spec-delta.mjs
+      - name: QA triage configuration and safety contract
+        run: node scripts/test-qa-triage.mjs
+      - name: Batch QA classifier and configuration contract
+        run: node scripts/test-qa-batch.mjs
+      - name: PR triage and review configuration and contract
+        run: node scripts/test-pr-triage.mjs

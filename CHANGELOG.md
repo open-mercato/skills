@@ -1,3 +1,12 @@
+# Unreleased
+
+## ✨ Features
+- ✨ Add an opt-in review gate: with `prTriage.reviewGate` (or any of `acceptedLabel`, `triagedLabel`, `coreTeamFile`, `trustedBots`) configured, `om-review-pr` and `om-auto-review-pr` start only on a triaged head and, for external authors, after a human core maintainer's `human-triage-accepted`. both run `om-triage-pr` first when the head is untriaged, and `om-auto-review-pr` checks before it claims; orchestrated misses return `waiting-triage` / `waiting-acceptance`, which `om-auto-merge-buddy` waits on and re-checks before merging. Unchanged version-1 configs keep the previous behavior.
+- ✨ Add the tracker operations **get-label-events** and **get-collaborator-permission** to the template and every shipped descriptor (GitHub, GitLab, Forgejo; Linear and Jira delegate).
+
+## 🛠️ Improvements
+- 🛠️ `human-triage-accepted` replaces `accepted` as the acceptance label; both count for one release cycle, and 1.4.0 removes `accepted`. New `prTriage` keys `reviewGate`, `acceptedLabel`, `triagedLabel`, `coreTeamFile` (plain array, `logins` or `members`) and `trustedBots`; gate labels may not collide with any protected label.
+
 # 1.2.0 (2026-11-05)
 
 ## Highlights

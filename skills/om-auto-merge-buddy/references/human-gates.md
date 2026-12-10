@@ -3,7 +3,11 @@
 Apply these gates before bootstrap/reconciliation, before and after each stage,
 after a replacement/retarget, and immediately before either finish action.
 They outrank every signal, QA routing preference, `--force`, CI waiver and host
-protection bypass. Read fresh tracker facts; a saved ready record is not permission.
+protection bypass. Read fresh tracker facts. Always apply §1. When both
+`automerge-now` and `automerge-force` are currently present, skip §§2 to 2b and
+the labeling step of §2c, and use the automation-only approval checks in
+`references/automerge-now.md`. An active human-QA gate label still needs the
+human sign-off of §2c under that pair.
 
 ## Gate map
 
@@ -15,11 +19,12 @@ adapting this skill starts in one place. The detail lives where noted.
 | Human veto | `qa-failed`, `do-not-merge` or an unresolved human QA NO-GO | Section 1 |
 | Protected areas | Migrations, money, permissions or tenant isolation, architecture, backward-incompatible changes | Section 2 |
 | Human-only by policy | A configured label or author | Section 2b |
+| Human-QA marker | `qaGateLabel` names a narrower label than `needs-qa` | Section 2c |
 | Independent review | Required native approval is missing | `references/independent-review.md` |
 | QA routing | Required approval is missing or coverage has gaps | `references/qa-routing.md` |
 | Risk override limits | What `--force` and `automerge-force` may skip | `references/risk-override.md` |
 | CI | A check is failing or pending; proved baseline waivers | `references/signals.md`, `references/ci-baseline.md` |
-| Off switch | The queue label is gone or `automerge-blocked` is set; only a verified approval-only buddy block permits cheap CI recovery | `SKILL.md` rules, `references/ci-approval.md` |
+| Off switch | Neither authorization label remains or `automerge-blocked` is set; only a verified approval-only buddy block permits cheap CI recovery | `SKILL.md` rules, `references/ci-approval.md` |
 
 To adapt the areas to another product, edit the area table in section 2 and
 the configuration in section 2b. Keep the stop and release rules unchanged.
@@ -33,7 +38,8 @@ relevant author identity/permission means `waiting-human`, never guessed clearan
 
 - `qa-failed` or `do-not-merge` is a hard stop by itself. No automatic FAIL report,
   `needs-qa`, current-head pin or author lookup is required for these labels.
-  Preserve the existing SDLC hard stops `blocked` and active manual-testing `qa` too.
+  Preserve `blocked` in both policies. Active manual-testing `qa` stops the visit
+  under both policies, even with current automated QA evidence.
 - An unresolved human QA **NO-GO** is a hard stop without any label. Accept a
   case-insensitive explicit verdict such as `QA verdict: NO-GO` or an unambiguous
   human QA rejection of this PR with `NO-GO` (also `NO GO`/`NO_GO`). Verify a human
@@ -54,7 +60,10 @@ relevant author identity/permission means `waiting-human`, never guessed clearan
   deletion, an edit erasing the verdict, or unavailable history is not clearance.
 - Labels must also be removed by a human before resuming; resolving a comment
   cannot bypass a remaining hard-stop label. Never remove those labels, use
-  `set_pipeline_label`, or invoke autofix/QA to clear a veto. Do not add an extra
+  `set_pipeline_label`, or invoke autofix/QA to clear a veto. Fixing the reported
+  QA findings is allowed and expected, because it does not clear the veto. Run
+  stage 1 once on that head with the QA findings `INHERITED`, request a re-test,
+  and still end `waiting-human` (`references/qa-verdicts.md`). Do not add an extra
   `automerge-blocked` label merely for this human wait.
 
 On a veto, invalidate QA, remove `automerge-signal-2-qa`, record
@@ -185,10 +194,26 @@ as new features or UX changes. Two configuration keys name it:
 Such a PR follows section 2's human QA rule: QA cannot be `n/a`, an automatic
 PASS and `qa-self-verified` are supporting evidence only, and it needs
 `qa-approved` with a pinned `QA head:` human sign-off. `--force` and
-`automerge-force` cannot waive it. It needs no technical approval unless
+`automerge-force` cannot waive it without `automerge-now`. It needs no technical approval unless
 section 2 also applies. Record `human-only: <label | author>` in the status
 reason. Read labels fresh on every visit; removing the label returns the PR to
 the ordinary route, while an author entry applies for as long as it is configured.
+
+## 2c. Mark human-QA work with the gate label
+
+When `qaGateLabel` names a label other than `needs-qa`, that label is how human
+testers find the work sections 2 and 2b reserve for them. On every visit, after
+classifying the current head, apply it through the guarded `apply_label` to a PR
+that falls under section 2 or 2b, and add the reason to the existing status
+comment (`human-qa label: <area | human-only label | author>`). Remove it only
+when this skill applied it and a later classification of the current head finds
+that neither section applies; never remove one a human applied.
+
+A missing label never waives sections 2 and 2b. A present one is a human-QA
+request whoever applied it: signal 2 then needs the pinned human QA sign-off of
+section 2 (`qa-approved` plus a verified human reviewer's `QA head:` note), and a
+completed automatic PASS or an `om-auto-qa-pr` self-sign-off never satisfies it.
+Never apply or remove `qaReadyLabel`; the repository keeps it current.
 
 ## 3. Make the stop visible in the existing status comment
 

@@ -150,10 +150,20 @@ assert.equal(defaults.blockerLabel, 'qa-blocker')
 assert.deepEqual(defaults.bugLabels, ['bug'])
 assert.equal(defaults.smoke, null)
 assert.deepEqual(defaults.testers, [])
-const custom = { branchPrefix: 'batch/', greenTagPrefix: 'verified/', smoke: '.ai/qa/smoke.md', inProgressLabel: 'testing', bugLabels: ['bug', 'daily-qa'], blockerLabel: 'blocker', autoQaEvidenceLabels: ['qa-self-verified'], testers: ['qa-anna', 'Tester2'] }
+assert.equal(defaults.batchBranchPrefix, 'stabilize/qa-', 'batches are detected by the exact batch prefix, not every stabilize/ branch')
+assert.equal(defaults.batchTitle, 'chore(ci): QA batch {date}')
+assert.equal(defaults.recordPath, '.ai/runs/{date}-qa-batch.md')
+assert.deepEqual(defaults.allowedCutters, [])
+assert.equal(defaults.allowedCuttersFile, null)
+assert.deepEqual(defaults.migrationPaths, ['**/migrations/**'])
+assert.equal(JSON.parse(load({ qaBatch: { branchPrefix: 'batch/' } }).stdout).batchBranchPrefix, 'batch/qa-')
+const custom = { branchPrefix: 'batch/', greenTagPrefix: 'verified/', smoke: '.ai/qa/smoke.md', inProgressLabel: 'testing', bugLabels: ['bug', 'daily-qa'], blockerLabel: 'blocker', autoQaEvidenceLabels: ['qa-self-verified'], testers: ['qa-anna', 'Tester2'],
+  batchBranchPrefix: 'batch/daily-', batchTitle: 'QA batch {date}', recordPath: 'notes/{date}.md', allowedCutters: ['lead'], allowedCuttersFile: 'scripts/ci/guard.ts', migrationPaths: ['db/migrate/**'] }
 assert.deepEqual(JSON.parse(load({ qaBatch: custom }).stdout), custom)
 for (const qaBatch of [[], 'x',
   ...['branchPrefix', 'greenTagPrefix', 'inProgressLabel', 'blockerLabel', 'bugLabels', 'autoQaEvidenceLabels', 'testers'].flatMap(key => [{ [key]: null }, { [key]: false }]), { branchPrefix: 'no-slash' }, { branchPrefix: '../x/' }, { bugLabels: [] }, { bugLabels: [''] }, { smoke: '' }, { blockerLabel: 'qa-approved' }, { inProgressLabel: 'qa-failed' },
+  { batchBranchPrefix: 'other/qa-' }, { batchBranchPrefix: 'stabilize/../x' }, { batchTitle: 'no date' }, { recordPath: '/abs/{date}.md' }, { recordPath: '../{date}.md' }, { recordPath: 'runs/batch.md' },
+  { allowedCutters: ['x[bot]'] }, { allowedCuttersFile: '../guard.ts' }, { migrationPaths: [''] }, { migrationPaths: 'x' },
   { testers: 'qa-anna' }, { testers: [''] }, { testers: [1] }, { testers: ['ci-bot[bot]'] }, { testers: ['app/ci'] }, { testers: ['-x'] },
   ...['in-progress', 'ci-monitoring', 'needs-qa', 'skip-qa', 'merge-queue', 'qa', 'qa-self-verified',
     'automerge-signal-1-cr', 'automerge-signal-2-qa', 'automerge-signal-3-passes-local-ci-checks', 'risk-high', 'priority-high'].flatMap(label => [{ inProgressLabel: label }, { blockerLabel: label }, { bugLabels: ['bug', label] }])]) {
@@ -168,6 +178,46 @@ assert.equal(load(qaBatchConfig).status, 0)
 const specQaBatch = { branchPrefix: 'stabilize/', greenTagPrefix: 'green/', smoke: '.ai/qa/batch-smoke.md', inProgressLabel: 'qa-in-progress', bugLabels: ['bug', 'daily-qa'], blockerLabel: 'qa-blocker', testers: [] }
 assert.equal(load({ qaGateLabel: 'needs-human-qa', humanQaPolicy: { batchCheckLabel: 'qa-batch-check', whenUnsure: 'batch' }, qaBatch: specQaBatch }).status, 0)
 console.log('PASS: qaBatch loader defaults, custom values and malformed inputs')
+
+// --cut: the QA package renderer is deterministic and never drops must-test detail.
+const renderer = fileURLToPath(new URL('../skills/om-qa-batch/scripts/render-package.mjs', import.meta.url))
+const render = value => spawnSync(process.execPath, [renderer], { encoding: 'utf8', input: JSON.stringify(value) })
+const cutPrs = [
+  pr(101, { title: 'feat(sales): quote validity', labels: ['needs-human-qa', 'risk-high', 'priority-high'], files: [{ path: 'packages/core/src/modules/sales/migrations/Migration1.ts', status: 'added' }, { path: 'packages/core/src/modules/sales/ui/Quote.tsx', status: 'modified' }],
+    body: '## Summary\n\nQuotes get a **default validity** period.\n\n## Testing\n\n- Open a quote and save it', closingIssues: [7] }),
+  pr(102, { title: 'fix(customers): list sort', labels: ['qa-batch-check', 'risk-low'], files: [{ path: 'packages/core/src/modules/customers/List.tsx', status: 'modified' }],
+    qaSteps: { url: 'https://example.test/pr/102#c1', firstStep: 'Sort the list by date', p0: 2 } }),
+  pr(103, { title: 'docs: readme', labels: ['skip-qa'], files: [{ path: 'README.md', status: 'modified' }] }),
+  pr(104, { title: 'fix(ui): small tweak', labels: ['needs-qa'], files: [{ path: 'src/x/Widget.tsx', status: 'modified' }] })
+]
+const classified = good({ config, batchBranch: 'stabilize/qa-2026-12-10', prs: cutPrs })
+const batchInfo = { name: 'stabilize/qa-2026-12-10', date: '2026-12-10', baseBranch: 'main', baseSha: 'b'.repeat(40), from: 'a'.repeat(40),
+  fromNote: 'Previous batch #9 merged without a green tag; the range starts at its cut base.', stabilizer: 'lead', recordPath: '.ai/runs/2026-12-10-qa-batch.md',
+  openBlockers: [{ number: 55, title: 'Login fails' }], excluded: [{ number: 9, reason: 'earlier batch' }], unmapped: [{ sha: 'c'.repeat(40), subject: 'direct push' }] }
+const packageInput = { config, prs: cutPrs, classification: classified, batch: batchInfo }
+const first = render(packageInput)
+assert.equal(first.status, 0, first.stderr)
+assert.equal(render(packageInput).stdout, first.stdout, 'same input renders byte-identical output')
+const body = first.stdout
+assert.match(body, /^Range: a{40}\.\.b{40}$/m)
+assert.match(body, /## ⚠️ Must test \(2\)/)
+assert.match(body, /- \[ \] 👤 #101 feat\(sales\): quote validity — risk high · priority high · 🗄 migration · issues #7 · steps: PR description/)
+assert.match(body, /What changed: Quotes get a default validity period\./)
+assert.match(body, /First step: Open a quote and save it/)
+assert.match(body, /\[QA steps\]\(https:\/\/example\.test\/pr\/102#c1\) \(2×P0\)/)
+assert.ok(body.indexOf('#101') < body.indexOf('#102'), 'riskiest area first')
+assert.match(body, /\*\*Migrations\*\* \(the smoke must show them applied\): #101\./)
+assert.match(body, /- \[ \] #55 Login fails/)
+assert.match(body, /\(no PR found\) cccccccccc direct push/)
+assert.match(body, /Excluded #9: earlier batch/)
+assert.match(body, /merge commit only[^\n]*Never squash, never rebase/)
+assert.match(body, /No PR — source or fix — is ever merged into this branch/)
+const tight = render({ ...packageInput, maxChars: body.length - 1 })
+assert.equal(tight.status, 0, tight.stderr)
+assert.match(tight.stdout, /What changed: Quotes get a default validity period/, 'must-test detail survives shortening')
+assert.notEqual(render({ ...packageInput, batch: { ...batchInfo, from: 'short' } }).status, 0)
+assert.notEqual(render({ ...packageInput, maxChars: 100 }).status, 0)
+console.log('PASS: --cut QA package renders deterministically with must-test detail kept')
 
 const skill = read('skills/om-qa-batch/SKILL.md')
 const writes = read('skills/om-qa-batch/references/tracker-writes.md')

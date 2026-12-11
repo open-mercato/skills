@@ -206,6 +206,21 @@ reservations and foreign repository/user/version state still block recovery.
 Keep the existing transaction lock, backup/quarantine and positive owner/delegated
 process liveness checks. Historical plan completion never authorizes a merge.
 
+## 2026-11-20 — Specs with UI get a mockup prototype by default
+
+`om-spec-writing` now builds a clickable low-fi mockup with `om-mockup-prototype`
+(new `--spec` mode) for every spec that adds or changes a user-facing UI and
+links it as `Proposed prototype:`. `om-auto-write-spec` — and everything that
+delegates spec authoring to it — inherits this and screenshots the prototype as
+the proposed-UI evidence instead of authoring static HTML mockups. Prototypes
+land under `paths.prototypes` (default `.ai/prototypes`) in `specs/<slug>/`.
+Specs without UI are unaffected. Opt out per run with `--no-mockup` (alias
+`--no-mockups`), by declining mockups in the request, or by supplying your own
+mockups. `om-auto-write-spec` also posts the mockup's screens as inline
+screenshots in one `📸 UI mockups` PR comment; a later post marks the earlier
+one superseded. No config or descriptor migration; install `om-mockup-prototype`
+to get the prototypes — without it specs record `Mockups: skipped` and continue.
+
 ## 2026-11-20 — Immediate automerge is label-driven
 
 - Create `automerge-now` in the tracker and update both fixers and the merge buddy

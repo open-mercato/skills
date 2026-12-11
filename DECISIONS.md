@@ -755,6 +755,10 @@ Sources: [GitLab branches](https://docs.gitlab.com/api/branches/),
 [Forgejo pre-receive source](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/routers/private/hook_pre_receive.go).
 
 
+## 2026-12-11 — Self-QA on `risk-high` is a repository opt-in
+
+This partly supersedes the 2026-09-02 QA gate decision, which forbade self-QA on `risk-high` because on auth and money a second person is the point. That stays the default. A repository may now set `qaSelfSignoffRiskHigh: true` when its second person looks later: with a daily batch QA run, `qa-self-verified` does not count as human QA in the batch, so a human still tests the change, and the risk label can keep describing blast radius and review evidence without holding the merge. Changing the default was rejected: `BACKWARD_COMPATIBILITY.md` §6 makes weakening the QA gate breaking, and installed repositories carry an `SDLC.md` that states the old rule. The key is read from the PR's base branch only, so a PR cannot grant itself the exception. A narrower `qaGateLabel` stays human-only, and the second review for auth and money is unchanged. `om-merge-buddy` and `om-approve-merge-pr` have no protected-area check, so an opted-in repository accepts that a self-QA sign-off clears `needs-qa` there.
+
 ## 2026-11-20 — One owner for immediate automerge
 
 Both fixers route `automerge-now` to the merge buddy after the implementation

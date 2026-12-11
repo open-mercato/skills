@@ -36,4 +36,16 @@ ARTIFACTS_DIR="$QA_DIR/artifacts_${RUN_ID}"
 mkdir -p "$ARTIFACTS_DIR"
 ```
 
+**`qaSelfSignoffRiskHigh` (PR mode).** Never read it from the working tree or the PR head: a PR must not be able to grant itself the exception. After **get-pr** returns `baseRefName`, validate it as above, fetch it, and resolve:
+
+```bash
+QA_RISK_HIGH_SELF=false
+if git fetch -q origin "$BASE_REF" &&
+   git show FETCH_HEAD:.ai/agentic.config.json 2>/dev/null | jq -e '.qaSelfSignoffRiskHigh == true' >/dev/null 2>&1; then
+  QA_RISK_HIGH_SELF=true
+fi
+```
+
+A missing key, an unreadable config, a failed fetch or any value other than the boolean `true` stays `false`. Local mode applies no labels and ignores the key.
+
 `--artifacts <dir>` overrides `ARTIFACTS_DIR`. `--base <branch>` overrides the config's `baseBranch` (a `baseBranch` of `auto` resolves to the repo's default branch) for diff and test-presence detection.

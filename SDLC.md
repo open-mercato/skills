@@ -168,7 +168,7 @@ When signals conflict, pick the higher label and say why in the label comment. A
 | Money | tests for the failure, retry, and idempotency paths; a second person's review |
 | Schema migrations | a migration test up and down, and a rollback plan in the PR body |
 | Shared contract surfaces | the consuming side exercised, per `BACKWARD_COMPATIBILITY.md` |
-| Any `risk-high` | `needs-qa` when user-facing; `om-code-review` blocks without the evidence above unless a maintainer waives it on the PR |
+| Any `risk-high` | `needs-qa` when user-facing; no self-QA unless the base-branch config sets `qaSelfSignoffRiskHigh: true`; `om-code-review` blocks without the evidence above unless a maintainer waives it on the PR |
 
 For existing PRs, the PR's `baseRefName` is authoritative for base updates, review diffs, required-check lookups, and the merge destination. The configured `baseBranch` supplies the default for new PRs; release and feature branch targets are preserved. Re-read the target after retargeting or a fork replacement before evaluating merge readiness.
 
@@ -192,7 +192,7 @@ signals. The fixers may seed those signals with fresh review, QA and local
 CI in ordinary queue preparation. The buddy revalidates the evidence:
 
   - `automerge-signal-1-cr` — `om-auto-review-pr` approved the current head; independent native approval is additional only when the resolved policy requires it.
-  - `automerge-signal-2-qa` — QA is not required (`skip-qa`, or no `needs-qa`), or `qa-approved` is pinned to the current head by its `QA head:` line. Only `om-auto-qa-pr` may apply it through self-QA (for `needs-qa`, never for a narrower `qaGateLabel`).
+  - `automerge-signal-2-qa` — QA is not required (`skip-qa`, or no `needs-qa`), or `qa-approved` is pinned to the current head by its `QA head:` line. Only `om-auto-qa-pr` may apply it through self-QA, on `risk-high` only under the explicit invocation-scoped risk override below or the `qaSelfSignoffRiskHigh` opt-in.
   - `automerge-signal-3-ci` — every check on the current head finished green, with no conflicts.
   - `automerge-signal-3-passes-local-ci-checks` — the alternative CI signal, produced in ordinary fixer queue preparation or an immediate buddy visit: every configured validation command passed locally on the current head, no host check has failed, and there are no conflicts. Pending host checks do not block it, and they are never reported as green.
 
@@ -278,8 +278,8 @@ Under ordinary policy, **a PR carrying `needs-qa` requires `qa-approved` to merg
 - Under ordinary policy, a QA reviewer satisfies the gate by testing the PR and applying `qa-approved`. The immediate two-label policy uses the automated evidence described above.
 - **A human verdict answers the request.** When a human applies `qa-approved` or `qa-failed`, the automation removes `needs-qa` (`om-auto-review-pr`, `om-auto-fix-pr`, `om-auto-merge-buddy`). QA stays required: `qa-approved` stays pinned by `QA head:`, and `qa-failed` stays a hard block until a human removes it. Autofix runs fix QA findings, from human QA notes and from `om-auto-qa-pr` FAIL reports, like review findings. After a fix they re-apply `needs-qa` to request a re-test; they never clear `qa-failed`.
 - **`qa-approved` is pinned to a commit.** The comment that grants it — the QA reviewer's note, or the self-QA evidence comment — carries the line `QA head: <sha>` for the head that was tested. A push after that line leaves the label in place but stales it: `om-merge-buddy` reports "QA evidence older than head", and `om-approve-merge-pr` asks for confirmation before merging. The way back is a QA reviewer re-testing, or stating on the PR that the new commits do not touch the tested scope, with a fresh `QA head:` line.
-- **Self-QA exception**: when no QA reviewer has capacity in time, any engineer — or `om-auto-qa-pr --self-qa-signoff` — may sign off instead on `needs-qa` (never on a narrower `qaGateLabel` such as `needs-human-qa`). The evidence attached to the PR names the scenario exercised, the environment, the test data, the observed result, the negative cases tried, and the `QA head:` line. Then apply both `qa-approved` (so the gate passes) and `qa-self-verified` (so the exception is auditable). No evidence, no `qa-approved`.
-- **Auth and money reviews.** A change to auth or money needs a second person's review regardless of the QA path.
+- **Self-QA exception**: when no QA reviewer has capacity in time, any engineer — or `om-auto-qa-pr --self-qa-signoff` — may sign off instead, on a `risk-low` or `risk-medium` PR, or on any risk level when `qaSelfSignoffRiskHigh` is on (next bullet). The evidence attached to the PR names the scenario exercised, the environment, the test data, the observed result, the negative cases tried, and the `QA head:` line. Then apply both `qa-approved` (so the gate passes) and `qa-self-verified` (so the exception is auditable). No evidence, no `qa-approved`.
+- **No self-QA on `risk-high` by default.** Unless the opt-in below is on, a PR labeled `risk-high`, or one whose diff touches auth, sessions, data scoping, money, schema migrations, or shared contracts (the `risk-high` inference above), needs a QA reviewer, or a maintainer's explicit exception stated on the PR; `om-auto-qa-pr` withholds the sign-off on such a PR and posts the evidence only. A change to auth or money also needs a second person's review regardless of the QA path. **Opt-in:** a repository that has another human QA backstop may set `"qaSelfSignoffRiskHigh": true` in `.ai/agentic.config.json`. Self-QA then covers `risk-high` PRs too. The key is read from the PR's base branch only, and it never covers a narrower `qaGateLabel` such as `needs-human-qa`. This repository sets it.
 
 ## The claim protocol
 
@@ -312,7 +312,7 @@ None of this touches the merge gates. Reporting early is safe; merging early is 
 
 ## The automation contract
 
-The `om-auto-*` skills run this process unattended and are chainable: each accepts the artifact the previous one produced (an issue id, a spec path, or a PR number from the `PR: #<number> (link: <url>)` reference line every PR-producing skill emits), and each detects work already started — an open PR referencing the issue or plan — and continues on it rather than opening a duplicate. A completed autonomous run leaves a **ready** (non-draft), fully labeled PR — one pipeline label, category, QA meta, one priority, one risk — with a run-summary comment and, for user-facing changes, screenshots from the working app attached as PR evidence. Draft PRs are reserved for explicitly incomplete states: spec-only design PRs, interrupted hand-offs, or autonomous defaults flagged for human confirmation. Automation applies `qa-approved` only through the self-QA exception (`om-auto-qa-pr --self-qa-signoff`, always paired with `qa-self-verified`, and never on a narrower `qaGateLabel`); no authoring, review, or merge skill ever applies it.
+The `om-auto-*` skills run this process unattended and are chainable: each accepts the artifact the previous one produced (an issue id, a spec path, or a PR number from the `PR: #<number> (link: <url>)` reference line every PR-producing skill emits), and each detects work already started — an open PR referencing the issue or plan — and continues on it rather than opening a duplicate. A completed autonomous run leaves a **ready** (non-draft), fully labeled PR — one pipeline label, category, QA meta, one priority, one risk — with a run-summary comment and, for user-facing changes, screenshots from the working app attached as PR evidence. Draft PRs are reserved for explicitly incomplete states: spec-only design PRs, interrupted hand-offs, or autonomous defaults flagged for human confirmation. Automation applies `qa-approved` only through the self-QA exception (`om-auto-qa-pr --self-qa-signoff`, always paired with `qa-self-verified`, on `risk-high` only under the explicit invocation-scoped risk override below or the `qaSelfSignoffRiskHigh` opt-in); no authoring, review, or merge skill ever applies it.
 
 ## Validation gate
 
@@ -356,7 +356,7 @@ heads; `--triage-only` updates classification without a review verdict.
 The optional `humanQaPolicy` config adds path rules, a UI threshold, design
 evidence and human-verdict preservation. Its absence retains documented defaults.
 Human QA verdicts and existing requests take precedence over `skip-qa`.
-This additive triage does not waive the risk-high evidence restriction
+This additive triage does not waive the risk-high evidence or self-QA restrictions
 above; changes to downstream merge/QA routing require a coordinated follow-up.
 
 

@@ -149,14 +149,14 @@ for (const path of ['skills/om-setup-agent-pipeline/references/trackers/github.m
 console.log('PASS: shipped and installed GitHub issue search executes open, closed and all state filters and rejects invalid states')
 const override = read('skills/om-auto-merge-buddy/references/risk-override.md')
 const reconcile = read('skills/om-auto-merge-buddy/references/reconcile.md')
-assert.match(skill, /`--force`[\s\S]*?risk-high integration-evidence requirement/)
+assert.match(skill, /`--force`[\s\S]*?risk-high integration-evidence requirement and risk-high self-QA exclusion/)
 assert.match(override, /With no flag,[\s\S]*it is `false`, including when resuming/)
 assert.match(override, /never skips review, actual correctness or security findings, validation/)
 assert.match(override, /required QA, CI, conflict checks, the head-SHA guard/)
 assert.match(override, /existing `--force` remains claim takeover and is never forwarded/)
 assert.match(signals, /do not bootstrap,[\s\S]*carry forward or re-grant CR from evidence marked[\s\S]*`Risk checks: skipped`/)
 assert.match(signals, /legacy record without this field[\s\S]*source evidence[\s\S]*checked for an override marker/)
-assert.match(signals, /Any prior `waiting-human`[\s\S]*reopened/)
+assert.match(signals, /`waiting-human` caused only by the risk-high exclusion[\s\S]*reopened/)
 for (const stage of ['om-auto-review-pr', 'om-auto-qa-pr', 'om-auto-fix-pr']) {
   const body = read(`skills/${stage}/SKILL.md`)
   const contract = read(`skills/${stage}/references/orchestrated-mode.md`)
@@ -1015,6 +1015,33 @@ console.log('PASS: human policy loaders reject invalid settings; complex default
   assert.doesNotMatch(reviewLabels, /as defined in the `om-auto-merge-buddy`/, 'The review skill classifies protected areas without another skill')
 }
 console.log('PASS: qaGateLabel loaders validate; a narrower gate label is never cleared by automatic QA or self-sign-off')
+
+// `qaSelfSignoffRiskHigh`: self-QA on risk-high stays withheld unless the PR's
+// base branch opts in. Every place that states the exclusion names the opt-in,
+// so no skill keeps one half of the rule.
+for (const path of [
+  'skills/om-auto-qa-pr/SKILL.md',
+  'skills/om-auto-qa-pr/references/orchestrated-mode.md',
+  'skills/om-auto-merge-buddy/references/signals.md',
+  'skills/om-auto-fix-pr/references/automerge-mode.md',
+  'skills/om-auto-fix-issue/references/automerge-mode.md',
+  'skills/om-approve-merge-pr/SKILL.md',
+  'SDLC.md',
+  'skills/om-setup-agent-pipeline/references/sdlc-template.md',
+  'skills/om-setup-discovery-pipeline/references/sdlc-template.md',
+]) {
+  assert.match(read(path), /qaSelfSignoffRiskHigh|QA_RISK_HIGH_SELF/, `${path} must state the risk-high self-QA opt-in`)
+}
+for (const path of ['skills/om-setup-agent-pipeline/references/sdlc-template.md', 'skills/om-setup-discovery-pipeline/references/sdlc-template.md']) {
+  assert.match(read(path), /No self-QA on `risk-high` by default/, `${path}: the exclusion stays the default`)
+}
+const riskHighLoader = read('skills/om-auto-qa-pr/references/agentic-setup.md').match(/jq -e '(\.qaSelfSignoffRiskHigh[^']*)'/)[1]
+for (const [config, expected] of [['{}', false], ['{"qaSelfSignoffRiskHigh":false}', false], ['{"qaSelfSignoffRiskHigh":"true"}', false], ['{"qaSelfSignoffRiskHigh":1}', false], ['', false], ['not json', false], ['{"qaSelfSignoffRiskHigh":true}', true]]) {
+  const result = spawnSync('jq', ['-e', riskHighLoader], { input: config, encoding: 'utf8', timeout: 5000 })
+  assert.equal(result.status === 0, expected, `qaSelfSignoffRiskHigh loader: ${config}`)
+}
+assert.match(read('skills/om-auto-qa-pr/references/agentic-setup.md'), /git show FETCH_HEAD:\.ai\/agentic\.config\.json/, 'the opt-in is read from the PR base branch')
+console.log('PASS: risk-high self-QA is off by default and opts in only through the base-branch config')
 
 {
   const shared = path => read(path).split(/\n## om-auto-[a-z-]+ specifics\n/)[0]

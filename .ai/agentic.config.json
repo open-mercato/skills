@@ -69,6 +69,7 @@
     ]
   },
   "qaGate": true,
+  "qaSelfSignoffRiskHigh": true,
   "ci": {
     "maxWaitMinutes": 40
   },

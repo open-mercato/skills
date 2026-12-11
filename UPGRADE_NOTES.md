@@ -16,6 +16,39 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-12-11: Opt-in self-QA on `risk-high` PRs
+
+**Additive; nothing changes until you opt in.** `om-auto-qa-pr --self-qa-signoff`
+still withholds the sign-off on a `risk-high` PR (labeled, or inferred from the
+diff). A repository that has another human QA backstop, such as a daily batch QA
+run, can now set `"qaSelfSignoffRiskHigh": true` in `.ai/agentic.config.json`.
+
+**What it changes.** A green run with screenshots can then apply `qa-approved`
+and `qa-self-verified` on a `risk-high` PR carrying `needs-qa`. It never covers
+a narrower `qaGateLabel` such as `needs-human-qa`, and it does not waive the
+`om-code-review` risk-high evidence gate or the second review for auth and money.
+The key is read from the PR's base branch only.
+
+**Before you opt in.** `om-auto-merge-buddy` still requires human QA for
+protected areas (migrations, money, permissions). `om-merge-buddy` and
+`om-approve-merge-pr` have no such check, so there a self-QA sign-off clears
+`needs-qa` on those PRs too. Use a narrower `qaGateLabel` for PRs that must
+always have a human tester.
+
+**To opt in:**
+
+1. Re-install `om-auto-qa-pr`, `om-auto-merge-buddy`, `om-auto-fix-pr`,
+   `om-auto-fix-issue`, `om-auto-review-pr`, `om-review-pr`, `om-triage-pr` and
+   `om-approve-merge-pr`.
+2. Add the key on your base branch.
+3. Update your committed `SDLC.md`, which skills treat as binding: the
+   `risk-high` gate table row ("no self-QA"), the **Self-QA exception** and
+   **No self-QA on `risk-high`** bullets, the `automerge-signal-2-qa` line and
+   the automation contract paragraph. Copy the current wording from
+   `om-setup-agent-pipeline/references/sdlc-template.md`.
+
+**To keep the old rule:** do nothing.
+
 ## 2026-11-28: Opt-in review gate — triage and human acceptance before review
 
 **Additive; nothing changes until you opt in.** An unchanged version-1

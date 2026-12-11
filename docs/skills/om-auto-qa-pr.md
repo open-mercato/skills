@@ -11,7 +11,7 @@ QAs a PR's UI change in a real browser through the configured browser-provider d
 | `{prNumber}` | No | The PR to verify. Given (with a tracker configured) runs PR mode; omitted (or no tracker) runs local mode against the current worktree. |
 | `--base <branch>` | No | Base branch for diff and test-presence detection. Default: the pipeline config's `baseBranch`. |
 | `--evidence-only` | No (default) | Produce evidence only; do not touch pipeline/meta labels. |
-| `--self-qa-signoff` | No (PR mode) | On a fully-green run with screenshots and a `needs-qa` (no `skip-qa`) PR, additionally apply `qa-approved` + `qa-self-verified`. |
+| `--self-qa-signoff` | No (PR mode) | On a fully-green run with screenshots and a `needs-qa` (no `skip-qa`) PR, additionally apply `qa-approved` + `qa-self-verified`. A `risk-high` PR is signed off only when the config on the PR's base branch sets `qaSelfSignoffRiskHigh: true` (or under the merge buddy's risk override). |
 | `--apply-failure` | No (PR mode) | On failure, apply `qa-failed`. Off by default. |
 | `--keep-env` | No | Leave the environment running on exit even if this run started it. |
 | `--artifacts <dir>` | No | Override the artifacts directory. Default `<paths.qa>/artifacts_<runId>`. |

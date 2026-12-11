@@ -20,7 +20,8 @@
       "node scripts/test-spec-delta.mjs",
       "node scripts/test-qa-triage.mjs",
       "node scripts/test-qa-batch.mjs",
-      "node scripts/test-pr-triage.mjs"
+      "node scripts/test-pr-triage.mjs",
+      "node --test scripts/test-skill-eval.mjs scripts/test-skill-eval-portability.mjs"
     ]
   },
   "labels": {

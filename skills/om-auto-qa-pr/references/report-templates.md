@@ -51,19 +51,48 @@ report. Report only observations; redact secrets, tokens, `.env` content, and
 non-demo credentials in text and screenshots. Omit unsafe screenshots and state
 the limitation. The JSON schema above remains unchanged.
 
-## Follow-up UI-test scenario (step 12)
+## Follow-up integration-test scenario (step 12)
 
-Only when `HAS_UI_TEST` is false: update one follow-up comment in PR mode, or
+`HAS_UI_TEST=true` (step 5) short-circuits this step. When `HAS_UI_TEST` is
+false, do **not** post a follow-up comment automatically — first evaluate
+whether an uncovered regression gap remains after the PR's unit/real-DB/API
+tests and existing integration specs, and pick the cheapest effective outcome:
+
+- **`skip`** — no meaningful uncovered integration/UI gap (e.g., backend-only
+  change already covered by unit/real-DB/API tests and existing integration
+  specs, or pure refactor/config/docs). Post **no** new PR comment and append
+  the one-line skip reason to `report.json` `notes`. If an earlier run posted a
+  `## 🧪 Follow-up:` comment that is now superseded, update it in place when
+  the tracker supports comment updates (otherwise leave it untouched).
+- **`extend-existing`** — a small uncovered edge case fits as an extra
+  assertion in an existing integration spec; name that spec and the exact
+  assertion rather than proposing a new file.
+- **`api-only`** — the gap is runtime HTTP, DI/registry, auth, or scoping
+  wiring with no UI change; propose a lightweight API-only integration test
+  (direct HTTP requests, no browser launch or UI login).
+- **`browser-ui`** — the diff changed UI components, pages, client state, or
+  fixed a browser-only regression not covered by existing specs; propose a
+  focused browser test.
+
+Only when the outcome is `extend-existing`, `api-only`, or `browser-ui`: post
+one follow-up comment in PR mode (or update an existing comment matching the
+stable `## 🧪 Follow-up:` prefix in place when the tracker supports it), or
 append it to `report.md` locally. Link the evidence report; do not repeat its
-scenario table. Preserve fixture setup, assertions, and cleanup needed to turn
-that scenario into a test.
+scenario table. Scope the proposal strictly to the **uncovered delta from this
+PR** (never copy unrelated manual-QA walkthrough steps such as generic
+role-denial or mobile-viewport checks into it), and preserve only the fixtures,
+steps, assertions, and teardown needed for that delta.
 
 ```markdown
-## 🧪 Follow-up: add a UI/integration test
+## 🧪 Follow-up: add an integration test
 
-Automate [this verified scenario]({evidence link}) with `om-integration-tests`:
-{fixtures to create}, {scenario steps to reuse}, and {specific assertions}.
-Delete every fixture during teardown. {Any additional case the run could not cover}.
+**Layer:** `{extend-existing | api-only | browser-ui}`
+**Uncovered gap:** {one sentence naming the regression not caught by existing unit/DB/integration tests}.
+{If extend-existing: target existing spec path; otherwise target module/test location.}
+
+Automate the uncovered delta from [this verified scenario]({evidence link}) with `om-integration-tests`:
+{minimal fixtures to create}, {specific steps/requests}, and {specific assertions}.
+Delete every fixture during teardown. {Any additional uncovered case the run could not exercise}.
 ```
 
 ## Final run report (step 14)

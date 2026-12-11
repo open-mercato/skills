@@ -4,10 +4,9 @@
 it is `false`, including when resuming a run created with force, unless that fresh item label is present. Do not load it
 from config, saved PR metadata, a stage result, an old handoff or a prior status note. A freshly read modifier label is the only per-item policy input; it is never signal evidence.
 
-The override skips exactly two risk-driven gates:
+The override skips the risk-driven integration-evidence gate:
 
-- `om-code-review`'s additional risk-high integration-evidence requirement, using its existing documented operator-waiver path through the orchestrated review stage;
-- the risk-high exclusion from `om-auto-qa-pr` self-QA eligibility. All other eligibility criteria remain: real PASS, screenshots, `needs-qa` without `skip-qa`, evidence and tested-head sign-off.
+- `om-code-review`'s additional risk-high integration-evidence requirement, using its existing documented operator-waiver path through the orchestrated review stage.
 
 It never skips review, actual correctness or security findings, validation,
 required QA, CI, conflict checks, the head-SHA guard, tenant/auth boundaries,

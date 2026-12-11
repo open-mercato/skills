@@ -216,7 +216,7 @@ for (const discovery of [false, true]) {
       if (qaGate) {
         const qaRow = rendered.split("\n").find((line) => line.startsWith("| QA |"));
         assert.match(qaRow, /permitted self-QA exception/);
-        assert.match(rendered, /No self-QA on `risk-high`/);
+        assert.match(rendered, /Self-QA exception/);
       }
       if (discovery) {
         const delivery = renderSdlc(sdlcTemplate, { qaGate, "labels.enabled": true });

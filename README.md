@@ -513,7 +513,7 @@ assertions, and screenshots.
 
 Every PR carries at most one pipeline label (`review`, `changes-requested`, `merge-queue`, ...) plus additive category, meta, priority, and risk labels; priority says how urgent the work is, risk says how dangerous the change is to ship. The full taxonomy, and whether to use labels at all, lives in the config; [`om-setup-agent-pipeline`](docs/skills/om-setup-agent-pipeline.md) documents every group and creates missing labels for you.
 
-A PR labeled `needs-qa` cannot merge without `qa-approved`, even with green checks. A QA reviewer grants approval, or `om-auto-qa-pr --self-qa-signoff` uses the documented exception below `risk-high`, with evidence tied to the current head and the `qa-self-verified` label. Authoring and merge skills do not grant QA approval.
+A PR labeled `needs-qa` cannot merge without `qa-approved`, even with green checks. A QA reviewer grants approval, or `om-auto-qa-pr --self-qa-signoff` uses the documented exception (for `needs-qa`, never for a narrower `qaGateLabel`), with evidence tied to the current head and the `qa-self-verified` label. Authoring and merge skills do not grant QA approval.
 
 ## 🚀 Built with this workflow
 

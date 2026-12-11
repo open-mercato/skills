@@ -196,8 +196,8 @@ carry forward or re-grant CR from evidence marked
 Run a strict review again. QA is independently satisfied by trusted completed same-head PASS, even without self-QA sign-off; only if no such report or valid approval exists is fresh QA or human QA needed.
 A real human sign-off remains usable under the normal rules. On a force run,
 strict evidence remains usable; this flag authorizes a waiver, never fabricates
-a passed review or QA. `waiting-human` caused only by the risk-high exclusion
-is reopened when an explicit force invocation enables real self-QA.
+a passed review or QA. Any prior `waiting-human` caused by a now-satisfied or
+waived gate is reopened when an explicit run enables real review or QA.
 
 ## CI baseline-policy provenance
 

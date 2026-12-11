@@ -139,8 +139,7 @@ QA always runs in this mode, whether or not the diff touches UI, and even with
      buddy.
    - `qa-approved` comes only from that skill's documented self-QA sign-off.
 2. **`pass` on the current head** → the QA evidence is its report and sign-off.
-   - A `risk-high` PR gets no self-QA sign-off. The completed PASS report on the
-     unchanged head is still valid buddy evidence.
+   - A completed PASS report on the unchanged head is valid buddy evidence.
    - A PR carrying `skip-qa`, or neither `needs-qa` nor the QA gate label
      (`qaGateLabel`, default `needs-qa`), records QA as `n/a`, unless it carries
      `qa-approved` or `qa-failed` (a human verdict keeps QA required even after

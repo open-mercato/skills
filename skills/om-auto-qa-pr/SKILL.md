@@ -210,9 +210,7 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
       the evidence as the proof, with the line `QA head: <headRefOid>` on its own
       line — the commit this run checked out and tested — and the self-QA
       evidence list `SDLC.md` requires (scenario, environment, test data,
-      result, negative cases, head). On a `risk-high` PR (label, or the `SDLC.md`
-      inference on the diff) without the validated orchestrated risk override, the sign-off is withheld: post the evidence, say
-      why, and leave `needs-qa` for a QA reviewer. `om-approve-merge-pr`
+      result, negative cases, head). `om-approve-merge-pr`
       and `om-merge-buddy` compare it with the PR head; a later push stales the
       sign-off. Never sign off a partial/environment-limited run or a PR
       carrying a narrower QA gate label (`qaGateLabel` ≠ `needs-qa`).
@@ -271,7 +269,7 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
   PR mode posts them via **attach-image-evidence**, never on the change's branch.
 - Default behavior changes no labels. `qa-approved`/`qa-self-verified` only via
   `--self-qa-signoff` on a fully-green run with screenshots and `needs-qa` (no
-  `skip-qa`), on `risk-high` only with the validated orchestrated risk override; `qa-failed` only via `--apply-failure`. Every label mutation goes
+  `skip-qa`, and no narrower QA gate label); `qa-failed` only via `--apply-failure`. Every label mutation goes
   through the descriptor's guards, with a comment.
 - Redact sensitive values from screenshots or omit them; never let evidence leak
   tokens, `.env` content, or non-demo credentials.

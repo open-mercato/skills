@@ -56,7 +56,7 @@ unblock rule holds, never an automatic stage retry through this preference.
 
 Use these decisions after fresh evidence/eligibility and local-rule checks.
 `automationBlocker` must be a verified structured reason naming the actual
-policy citation (for example risk-high without a validated risk override),
+policy citation (for example a narrower `qaGateLabel` such as `needs-human-qa`),
 failed endpoint/credential or interactive proof, current head, exact actor and
 action/location/link, why the agent cannot perform it and resume condition.
 A bare false eligibility flag without those facts triggers automatic inspection,

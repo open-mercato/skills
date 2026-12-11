@@ -182,11 +182,9 @@ counts as unapproved.
 ## Risk labels
 
 Risk labels describe blast radius; triage derives reasons from behavior.
-Existing `SDLC.md`, self-QA eligibility, review evidence and merge gates
-remain binding. In particular, retain `needs-qa` for user-facing `risk-high`
-changes and the risk-high self-QA exclusion. This triage does not waive them.
-Removing those gates requires a coordinated change to their consumers;
-that follow-up is outside this PR.
+Existing `SDLC.md`, review evidence and merge gates remain binding. In
+particular, retain `needs-qa` for user-facing `risk-high` changes; this triage
+does not waive them.
 
 ## Impact record (informational)
 

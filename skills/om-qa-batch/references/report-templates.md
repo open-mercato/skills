@@ -34,6 +34,31 @@ Must test: <n> · agent-picked: <n> · covered: <n>
 | #<pr> | <bucket reason> |
 ```
 
+## Batch record (`--cut`, committed to `qaBatch.recordPath`)
+
+```markdown
+# QA batch <date>
+
+Stabilizer: @<login>
+
+Base: `<base branch>` @ <TO, full sha>
+
+Previous tag: <green tag> @ <sha> | none (`<green prefix>*` absent for the last batch); <for C3 source 3: previous batch #<n> (`<head>`) was cut at <cut base sha> and merged into `<base>` as <merge commit sha> without a green tag, so the range starts at its cut base and excludes #<n> itself> | <set by hand with --from>
+
+Range: <FROM, full sha>..<TO, full sha> (<n> PRs)
+
+QA sessions:
+
+- none yet
+
+Open qa-blocker issues:
+
+- #<issue> <title> | none
+```
+
+The batch PR description is the QA package (`references/qa-package.md`);
+it repeats `Range:` on its own line.
+
 ## Batch checklist comment (`--start`)
 
 ```markdown
@@ -108,6 +133,16 @@ Include only the actual current labels, one full-sentence reason per line;
 explain removals in that same comment. Rewrite it after transient claim
 cleanup so it no longer says this run is active. Keep category, priority
 and risk reasons when those labels are present; never invent a label.
+
+## Cut report (`--cut`, console)
+
+```markdown
+🚀 Batch <name> opened: #<pr> (<n> PRs; must test <n>, spot check <n>).
+Range: <FROM>..<TO> — <which source; the fallback note when used>
+Next: QA deploys the batch, then `om-qa-batch <pr> --start`.
+Stabilizer: fix forward with commits on <name> only; on STABLE tag
+<green prefix><date> on the QA head, then merge back with a merge commit (never squash or rebase).
+```
 
 End reports about a batch PR with the exact chaining line:
 

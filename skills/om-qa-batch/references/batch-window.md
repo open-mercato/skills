@@ -6,10 +6,15 @@ is exact, never short.
 ## Find the batch (step 1)
 
 1. `{target}` given → **get-pr** with `number,title,url,state,author,headRefName,headRefOid,baseRefName,labels,assignees,createdAt`.
-   Its head branch must start with `qaBatch.branchPrefix`; otherwise stop
-   and say it is not a batch PR.
+   Its head branch must start with `qaBatch.batchBranchPrefix` and its head
+   repository must be the base repository (`isCrossRepository` false);
+   otherwise stop and say it is not a batch PR (other branches under
+   `qaBatch.branchPrefix`, such as CI-fix bots', and fork PRs that reuse the
+   name are not batches).
 2. No target → **list-prs** state open over the complete result set before
-   filtering head branches by the prefix. Page until exhausted; when the
+   filtering head branches by `qaBatch.batchBranchPrefix` (request
+   `isCrossRepository,headRepositoryOwner` too and drop fork PRs, listing
+   them as ignored). Page until exhausted; when the
    descriptor exposes only a limit, start at 100 and double it until the
    returned count is below the requested limit. A provider cap, failed page
    or unverifiable completeness is a discovery blocker, never “no batch”.
@@ -67,6 +72,10 @@ verdict's `QA head:` (source 2) both exist and disagree, `FROM` =
 `git merge-base <tag> <QA head>`, which can only over-include, and the
 report names both and the difference.
 
+When the batch was opened by `--cut`, its record (`qaBatch.recordPath` at
+the batch head) carries a `Range:` line. If its start differs from `FROM`,
+name both and use `git merge-base` of the two, which can only over-include.
+
 Print which source was used and why any earlier one was skipped. Stop and
 ask the tester for `--range` only when none is usable.
 
@@ -100,7 +109,8 @@ For each commit:
   commit in the list as `(no PR found)` with its subject.
 - Deduplicate by PR number.
 - **Earlier batch PRs.** A mapped PR whose head branch starts with
-  `qaBatch.branchPrefix` (read `headRefName` with **get-pr**) is an earlier
+  `qaBatch.batchBranchPrefix` from the base repository (read `headRefName`
+  and `isCrossRepository` with **get-pr**; a fork PR is an ordinary PR) is an earlier
   batch merged back into the base, by squash or merge commit — not a change
   to test. Remove it from the PR list, so it never reaches the classifier or
   `candidates`, and put it in the covered appendix as "earlier batch #<n>".

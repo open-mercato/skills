@@ -367,6 +367,11 @@ check after merge alongside automatic QA. The extra label does not waive
 `needs-qa`, the configured human gate, or any existing merge requirement.
 Without the optional label, the previous triage rules remain in force.
 
+`om-qa-batch --cut` opens a batch: one open batch at a time (detected by
+`qaBatch.batchBranchPrefix`), range from the last green tag, a committed
+batch record and a batch PR with a deterministic QA package. Source PRs are
+never merged into a batch; blockers are fixed by commits on the batch
+branch; a stable batch is tagged green and merged back with a merge commit.
 `om-qa-batch` builds a checklist from the exact batch range. Its explicit
 write actions use the normal action-scoped claim and consolidated label
 rationale. The separate `qaBatch.inProgressLabel` freezes refresh while a

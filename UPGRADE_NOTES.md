@@ -49,6 +49,32 @@ always have a human tester.
 
 **To keep the old rule:** do nothing.
 
+## 2026-12-10 — `om-qa-batch --cut` opens a QA batch
+
+- New `--cut` action (stabilizer side): refuses while a batch PR is open,
+  takes the range from the last green tag (or, when the previous batch
+  merged back without one, from that batch's cut base, named with its merge
+  commit in the record), branches from the base tip, commits the batch
+  record and opens the batch PR with a QA package rendered by the new
+  deterministic `scripts/render-package.mjs`.
+- **Behavior change:** batches are now detected by
+  `qaBatch.batchBranchPrefix`, default `<branchPrefix>qa-` (`stabilize/qa-`),
+  instead of every branch under `branchPrefix`, so CI-fix branches under the
+  same prefix are no longer taken for batches. Projects whose batch
+  branches are named differently set `batchBranchPrefix` (setting it equal
+  to `branchPrefix` restores the old detection).
+- New optional `qaBatch` keys with defaults: `batchTitle`
+  (`chore(ci): QA batch {date}`), `recordPath`
+  (`.ai/runs/{date}-qa-batch.md`), `allowedCutters` (`[]`),
+  `allowedCuttersFile` (`null`), `allowedCuttersName` (`ALLOWED_LOGINS`),
+  `migrationPaths` (`["**/migrations/**"]`). Batch detection also requires a
+  same-repository head, so fork PRs are never batches.
+  Set `allowedCutters` or `allowedCuttersFile` when a contribution guard
+  restricts PR authors.
+- The documented merge-back is a merge commit pinned to the green-tagged
+  head; never squash or rebase. Allow merge commits for batch PRs in the
+  base branch rules before the next merge-back.
+
 ## 2026-11-28: Opt-in review gate — triage and human acceptance before review
 
 **Additive; nothing changes until you opt in.** An unchanged version-1

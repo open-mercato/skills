@@ -34,6 +34,7 @@ Configure `.ai/agentic.config.json` when missing or when the pipeline changes.
   },
   "qaGate": true,
   "qaGateLabel": "needs-qa",
+  "qaSelfSignoffRiskHigh": false,
   "qaReadyLabel": null,
   "humanQaPolicy": {},
   "qaBatch": {},
@@ -75,7 +76,7 @@ Field defaults: `references/config-capabilities.md`.
 - `labels.priority` — mutually exclusive urgency of the work. Unset is treated as medium.
 - `labels.risk` — mutually exclusive blast radius, default medium.
 - `qaGate` — when `true`, the gate label (`qaGateLabel`, default `needs-qa`) requires `qa-approved` before merge. When `false`, it is advisory.
-- `qaGateLabel` / `qaReadyLabel` / `humanQaPolicy` / `qaBatch` / `prTriage` — defaults and rules: `references/config-capabilities.md`.
+- `qaSelfSignoffRiskHigh` / `qaGateLabel` / `qaReadyLabel` / `humanQaPolicy` / `qaBatch` / `prTriage` — defaults and rules: `references/config-capabilities.md`.
 - `autofix` — issue-triage queue/eligibility: `references/config-capabilities.md`.
 - `automerge` — queue, mode, review/QA policies, limits, triage: `references/config-capabilities.md`.
 - `ci.maxWaitMinutes` — CI wait cap in minutes, default `40`; `0` skips waiting. It never relaxes required checks for merging. Wait-budget behavior: `references/config-capabilities.md`.

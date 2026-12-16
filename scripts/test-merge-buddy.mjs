@@ -1016,6 +1016,33 @@ console.log('PASS: human policy loaders reject invalid settings; complex default
 }
 console.log('PASS: qaGateLabel loaders validate; a narrower gate label is never cleared by automatic QA or self-sign-off')
 
+// `qaSelfSignoffRiskHigh`: self-QA on risk-high stays withheld unless the PR's
+// base branch opts in. Every place that states the exclusion names the opt-in,
+// so no skill keeps one half of the rule.
+for (const path of [
+  'skills/om-auto-qa-pr/SKILL.md',
+  'skills/om-auto-qa-pr/references/orchestrated-mode.md',
+  'skills/om-auto-merge-buddy/references/signals.md',
+  'skills/om-auto-fix-pr/references/automerge-mode.md',
+  'skills/om-auto-fix-issue/references/automerge-mode.md',
+  'skills/om-approve-merge-pr/SKILL.md',
+  'SDLC.md',
+  'skills/om-setup-agent-pipeline/references/sdlc-template.md',
+  'skills/om-setup-discovery-pipeline/references/sdlc-template.md',
+]) {
+  assert.match(read(path), /qaSelfSignoffRiskHigh|QA_RISK_HIGH_SELF/, `${path} must state the risk-high self-QA opt-in`)
+}
+for (const path of ['skills/om-setup-agent-pipeline/references/sdlc-template.md', 'skills/om-setup-discovery-pipeline/references/sdlc-template.md']) {
+  assert.match(read(path), /No self-QA on `risk-high` by default/, `${path}: the exclusion stays the default`)
+}
+const riskHighLoader = read('skills/om-auto-qa-pr/references/agentic-setup.md').match(/jq -e '(\.qaSelfSignoffRiskHigh[^']*)'/)[1]
+for (const [config, expected] of [['{}', false], ['{"qaSelfSignoffRiskHigh":false}', false], ['{"qaSelfSignoffRiskHigh":"true"}', false], ['{"qaSelfSignoffRiskHigh":1}', false], ['', false], ['not json', false], ['{"qaSelfSignoffRiskHigh":true}', true]]) {
+  const result = spawnSync('jq', ['-e', riskHighLoader], { input: config, encoding: 'utf8', timeout: 5000 })
+  assert.equal(result.status === 0, expected, `qaSelfSignoffRiskHigh loader: ${config}`)
+}
+assert.match(read('skills/om-auto-qa-pr/references/agentic-setup.md'), /git show FETCH_HEAD:\.ai\/agentic\.config\.json/, 'the opt-in is read from the PR base branch')
+console.log('PASS: risk-high self-QA is off by default and opts in only through the base-branch config')
+
 {
   const shared = path => read(path).split(/\n## om-auto-[a-z-]+ specifics\n/)[0]
   const [reviewCopy, ...others] = ['om-auto-review-pr', 'om-auto-fix-pr', 'om-auto-merge-buddy']

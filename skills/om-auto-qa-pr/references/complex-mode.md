@@ -93,6 +93,9 @@ Classify each rule before execution: applicable, or genuinely inapplicable with
 observable evidence (for example, the product supports only one language).
 Inapplicable rules are not required steps. An unavailable account, permission,
 environment or service makes an applicable rule unexercised, not inapplicable.
+A `PRE_EXISTING` step is excluded only with the proof `references/driving-scenario.md`
+requires; without it, count it as FAIL. When no step ran at all, the verdict is
+NOT_EXECUTED, which grants nothing PARTIAL does not.
 A PASS requires every applicable required step to have passed. Any failed step
 means FAIL; otherwise an applicable unexercised step means PARTIAL, including
 when the second actor or permission check cannot run. Listing a reason never
@@ -104,12 +107,17 @@ A fully exercised passing scenario may grant PASS, subject to all existing gates
 
 Use this decision for complex-depth results in either mode; keep the existing
 screenshots, risk, provenance and approval gates after it. Only demonstrated
-inapplicability may be excluded from the required steps.
+inapplicability or a proven `PRE_EXISTING` error may be excluded from the required
+steps. `issue` is the issue link, or `local` in local mode.
 
 ```javascript
 function complexQaVerdict(steps) {
-  const required = steps.filter(step => step.applicable !== false)
-  if (required.some(step => step.result === 'FAIL')) return 'FAIL'
+  const proven = step => Boolean(step.baseSha && step.baseReproduction && step.issue)
+  const failed = step => step.result === 'FAIL' || (step.result === 'PRE_EXISTING' && !proven(step))
+  const applicable = steps.filter(step => step.applicable !== false)
+  if (!applicable.some(step => ['PASS', 'FAIL', 'PRE_EXISTING'].includes(step.result))) return 'NOT_EXECUTED'
+  if (applicable.some(failed)) return 'FAIL'
+  const required = applicable.filter(step => step.result !== 'PRE_EXISTING')
   if (!required.length || required.some(step => step.result !== 'PASS')) return 'PARTIAL'
   return 'PASS'
 }

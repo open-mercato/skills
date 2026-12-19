@@ -101,6 +101,24 @@ const readTriage = pr => {
   return blocks.at(-1) ?? null
 }
 
+const readNegativeQa = pr => {
+  const results = []
+  for (const comment of pr.comments ?? []) {
+    const match = String(comment.body ?? '').match(/<!-- qa-result v1\s*([\s\S]*?)-->/)
+    if (!match) continue
+    try {
+      const block = JSON.parse(match[1])
+      if (!isObject(block) || !['PASS', 'FAIL', 'PARTIAL', 'NOT_EXECUTED'].includes(block.verdict)) continue
+      results.push({ verdict: block.verdict, author: normalizeLogin(comment.author), at: comment.updatedAt ?? comment.createdAt ?? '' })
+    } catch { continue }
+  }
+  results.sort((left, right) => String(left.at).localeCompare(String(right.at)))
+  const replacedBy = { FAIL: ['PASS'], NOT_EXECUTED: ['PASS', 'PARTIAL', 'FAIL'] }
+  const stands = verdict => results.some((result, index) => result.verdict === verdict
+    && !results.slice(index + 1).some(later => replacedBy[verdict].includes(later.verdict) && (later.author === result.author || trusted.has(later.author))))
+  return ['FAIL', 'NOT_EXECUTED'].find(stands) ?? null
+}
+
 const priorityRank = labels => {
   const order = ['priority-extreme', 'priority-high', 'priority-medium', 'priority-low']
   const found = order.findIndex(name => labels.includes(name))
@@ -146,6 +164,9 @@ for (const pr of prs) {
     continue
   }
   if (triage?.lane === 'human' && !humanApproved) { entry.reasons.push(`trusted triage put it in the human lane (rules ${(triage.rules ?? []).join(', ') || 'unspecified'}) but the gate label is missing`); buckets.gateMissed.push(entry); continue }
+  const negativeQa = humanApproved ? null : readNegativeQa(pr)
+  if (negativeQa === 'FAIL') { entry.reasons.push('automatic QA failed and nothing later replaced that result'); buckets.gateMissed.push(entry); continue }
+  if (negativeQa === 'NOT_EXECUTED' && uiFiles.length > 0) { entry.reasons.push('automatic QA never ran on this UI change'); buckets.gateMissed.push(entry); continue }
   if (has(batchLabel)) { entry.reasons.push(`labelled ${batchLabel}`); buckets.batchCheck.push(entry); continue }
   if (triage?.lane === 'batch') { entry.reasons.push(`trusted triage put it in the batch lane (rules ${(triage.rules ?? []).join(', ') || 'unspecified'})`); buckets.batchCheck.push(entry); continue }
   if (humanApproved) { entry.reasons.push('a human tester signed off this head (qa-approved)'); buckets.coveredHuman.push(entry); continue }

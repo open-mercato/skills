@@ -101,14 +101,16 @@ C. **`--cut`: open a batch (stabilizer).** Replaces steps 1-10; detail in
    drop it silently. Detail: `references/batch-window.md`.
 
 3. **Gather facts per PR.** Labels, author, base, head SHA, changed files
-   with status, the trusted `qa-triage v1` block, head-bound approval
+   with status, the trusted `qa-triage v1` block, every `qa-result v1`
+   block, head-bound approval
    evidence (when available), and any QA test
    instructions the review automation posted. Build the normalized input and
    run `scripts/classify-batch.mjs`; it buckets every PR without tracker
    calls. Input shape and buckets: `references/checklist.md`.
 
 4. **Decide the human checklist.** Keep every PR the helper marks
-   `gateMissed` (merged while waiting for a human tester) or `batchCheck`
+   `gateMissed` (merged while waiting for a human tester, or after automatic
+   QA failed or never ran) or `batchCheck`
    (labelled or triaged for a batch check). Read each `candidates` PR's diff
    and keep it only when a user would see or do something differently;
    record a one-line reason for every kept and every dropped candidate. For

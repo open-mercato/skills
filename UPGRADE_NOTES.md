@@ -16,6 +16,20 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-12-19 — `om-auto-qa-pr` accounts for every unexpected error
+
+- **Behavior change:** expect more FAIL verdicts. An HTTP 4xx/5xx or page
+  error the scenario did not expect now fails its step, also during fixture
+  setup. A bug that already exists on the base branch does not fail the PR
+  when the report proves it there and links an issue.
+- `report.json` gains `unexpectedErrors`, `deviations`, the step result
+  `PRE_EXISTING` and the verdict `NOT_EXECUTED`. A run that could not start
+  used to be reported as `PARTIAL`; update any script that reads the verdict.
+  The orchestrated `RESULT:` line keeps its format and reports `blocked`.
+- `om-qa-batch` reads the new `qa-result v1` block: a PR whose automatic QA
+  failed, or never ran on a UI change, is must-test. PRs without the block are
+  classified as before.
+
 ## 2026-12-10 — `om-qa-batch --cut` opens a QA batch
 
 - New `--cut` action (stabilizer side): refuses while a batch PR is open,

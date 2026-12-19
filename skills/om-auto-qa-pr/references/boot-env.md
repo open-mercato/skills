@@ -31,5 +31,5 @@ commands — `"$TEST_ADMIN_PASSWORD"`, expanded by the shell — never read
 descriptor with inline values is passed through the runner's environment the
 same way, without quoting them back. If `om-prepare-test-env` reports the app
 could not boot or browsers could not be installed, do **not** fabricate results:
-record the environment blocker in the report honestly, post/save it, and release
-the lock.
+record the environment blocker in the report honestly with the verdict
+NOT_EXECUTED, post/save it, and release the lock.

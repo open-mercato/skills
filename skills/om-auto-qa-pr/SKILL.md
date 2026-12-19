@@ -154,6 +154,9 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 
    Basic depth stays scoped; default complex depth adds the reference’s checks.
 
+   **Freeze the plan** (steps, fixtures, expected outcomes and errors) in
+   `$ARTIFACTS_DIR/plan.json` before the first run; afterwards only add steps.
+
 9. **Drive the scenario with the configured provider and capture screenshots.**
    Follow `references/driving-scenario.md`: exercise the scenario against
    `BASE_URL` through the descriptor's operations — **explore first**
@@ -167,7 +170,9 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
    screenshot tokens, API keys, or real user data). Record per step the action,
    expected/observed outcome, PASS/FAIL, and screenshot; overall verdict is
    **PASS** only when every required step passed. Never fabricate a PASS; mark
-   un-exercised steps `⚠️ not exercised`.
+   un-exercised steps `⚠️ not exercised`. An unplanned error fails its
+   step and no workaround replaces it ("Unexpected errors", same reference).
+   When no step ran, the verdict is **NOT_EXECUTED**.
 
 10. **Write the verification report (always).** In every mode write
     `$ARTIFACTS_DIR/report.json` (machine-readable) and `$ARTIFACTS_DIR/report.md`
@@ -179,8 +184,7 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 
 11. **Publish the evidence.**
     - **Local mode (or no tracker):** the artifacts folder is the deliverable.
-      Print its path (`$ARTIFACTS_DIR`) and the verdict. Done — do not attempt
-      any tracker operation.
+      Print its path (`$ARTIFACTS_DIR`) and the verdict.
     - **PR mode:** post the evidence with the screenshots rendered **inline** via
       the tracker operation **attach-image-evidence** — pass `{prNumber}`, the
       `report.md` body, a slug (`pr-{prNumber}`), and the screenshot paths from
@@ -240,8 +244,7 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 14. **Report back.** Build the final run report from the "Final run report"
     template in `references/report-templates.md` — the verdict with a
     concrete reason, evidence link/path, meaningful coverage limits, and next
-    action. Keep the scenario and environment details in the evidence report;
-    mention labels only when a requested sign-off or failure changed them.
+    action. Mention labels only when a requested sign-off or failure changed them.
 
     In PR mode, end the report with the `PR: #<number> (link: <url>)` reference
     line — plus `Issue: #<number> (link: <url>)` when the run has a subject
@@ -253,8 +256,6 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 - Read-only on source code: never `Edit`/`Write` the change's files, never push to
   its branch, never merge. In local mode never stash/reset/switch away from the
   user's in-progress changes.
-- Boot the app only through `om-prepare-test-env`; reuse a running environment;
-  tear down only an environment this run started (unless `--keep-env`).
 - Drive the UI only through the selected `.ai/browsers/<provider>.md` operations;
   never silently substitute Playwright, an MCP, or a cloud browser. Legacy
   config/descriptor fallback to Playwright is allowed.
@@ -265,10 +266,10 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
 - Isolated worktree in PR mode; reuse the current linked worktree when inside
   one; never nest; clean up any worktree this run created.
 - Report only observed results. Never fabricate a PASS; mark un-exercised steps
-  honestly; when the environment cannot boot, record the blocker and stop.
+  honestly; when the environment cannot boot, report NOT_EXECUTED with the
+  blocker and stop.
+- Report every unexpected error and every workaround, from every run.
 - Review-first (PR mode): never sign off QA on an unreviewed PR (step 3).
-- Always write `report.json` + `report.md` and screenshots to `$ARTIFACTS_DIR`;
-  PR mode posts them via **attach-image-evidence**, never on the change's branch.
 - Default behavior changes no labels. `qa-approved`/`qa-self-verified` only via
   `--self-qa-signoff` on a fully-green run with screenshots and `needs-qa` (no
   `skip-qa`), on `risk-high` only with the validated orchestrated risk override; `qa-failed` only via `--apply-failure`. Every label mutation goes

@@ -29,4 +29,41 @@ Record, per step: the action, the expected outcome, the observed outcome,
 PASS/FAIL, and the screenshot filename. Overall verdict is **PASS** only when every
 required step passed; otherwise **FAIL** (capture the failing-state screenshot too
 — it is the most useful evidence). Never fabricate a PASS; mark un-exercised steps
-`⚠️ not exercised` with the reason.
+`⚠️ not exercised` with the reason. Take every result from the output files of the
+run, never from your own summary of them.
+
+## Unexpected errors
+
+An error is **unexpected** when the frozen plan (`$ARTIFACTS_DIR/plan.json`, step 8)
+does not name it as that step's outcome: an HTTP 4xx/5xx from the app, an uncaught
+page error, or a console error that shows the feature is broken. Fixture setup and
+direct API calls count too. Collect errors from **every** run in the session, not
+only the last one, because a later run with changed data looks clean. When the
+browser descriptor or the repo-local override provides an error log and a checker,
+use them; a checker that exits non-zero caps the verdict at PARTIAL.
+
+Give every unexpected error exactly one outcome, and list it in the report:
+
+| Outcome | When | Effect |
+|---|---|---|
+| `FAIL` | The default. | The step fails. |
+| `PRE_EXISTING` | The same request or action gives the same error on the base branch, the PR does not claim to fix it, and the report links an issue for it. | The step leaves the verdict, so it does not fail this PR. |
+| `SCRIPT_ERROR` | Your own script sent a malformed request directly to the API. Never for a request the app itself sent: that is product behavior. | None; say what was wrong. |
+| `EXPECTED` | A 401 or 403 on a step that checks a refusal, which the plan forgot to name. No other error can be expected afterwards. | None; say what it proves. |
+| `noise` | The repository lists it as known background noise, or only a development server shows it and the same step passed on a production build. | None. |
+
+- **`PRE_EXISTING` needs proof.** Record the base SHA, the reproduction on that SHA
+  and the issue link. That the failing file is not in the diff is a reason to check
+  the base branch, not proof. Without all three the step stays `FAIL`. Search for an
+  open issue first and file one through `om-prepare-issue` when none exists; local
+  mode has no tracker and records the reproduction instead. Never describe a
+  suspected vulnerability in a public issue or comment: follow the repository's
+  security reporting policy, name only the affected step, and keep it `FAIL`.
+- **A workaround is a new step.** Another fixture, mode, role, data shape or route may
+  be tried to learn more. Record it as its own step (`2b`) and as a deviation. The
+  original step keeps its result.
+- **Never loosen an expected outcome after it failed.** A wrong locator or a missing
+  wait in your own script is not a product error: fix it, and list the change as a
+  deviation with the evidence that the page itself was right.
+- **An error only a development server shows** stays `FAIL` until the same step passes
+  on a production build; then report both observations.

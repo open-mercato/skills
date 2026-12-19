@@ -96,6 +96,33 @@ assert.deepEqual(malformedTriage.buckets.candidates.map(entry => entry.number), 
 assert.deepEqual(malformedTriage.buckets.gateMissed, [])
 console.log('PASS: failed/stale QA stays must-test and malformed or unbound triage is ignored')
 
+const qaResult = (verdict, at, author = 'dev') => ({ author, createdAt: `2026-11-25T${at}:00:00Z`, body: `report\n<!-- qa-result v1\n{"head":"sha","verdict":"${verdict}"}\n-->` })
+const uiChange = [{ path: 'src/admin/List.tsx', status: 'modified' }]
+const qaPr = (number, comments, values = {}) => pr(number, { labels: ['needs-qa'], files: uiChange, comments, ...values })
+const autoQa = good({ config, prs: [
+  qaPr(60, [qaResult('NOT_EXECUTED', '10')]),
+  qaPr(61, [qaResult('FAIL', '10')]),
+  qaPr(62, [qaResult('FAIL', '10')], { files: ['src/api/orders.ts'] }),
+  qaPr(63, [qaResult('FAIL', '10'), qaResult('PARTIAL', '11')]),
+  qaPr(64, [qaResult('FAIL', '10'), qaResult('NOT_EXECUTED', '11')], { files: ['src/api/orders.ts'] }),
+  qaPr(65, [qaResult('FAIL', '10'), qaResult('PASS', '11', 'stranger')]),
+  qaPr(66, [qaResult('FAIL', '10')], { labels: ['needs-qa', 'qa-self-verified'] }),
+  qaPr(70, [qaResult('FAIL', '10'), qaResult('PASS', '11')]),
+  qaPr(71, [qaResult('FAIL', '10'), qaResult('PASS', '11', 'review-bot')]),
+  qaPr(72, [qaResult('NOT_EXECUTED', '10'), qaResult('PARTIAL', '11')]),
+  qaPr(73, [qaResult('PASS', '10')]),
+  qaPr(74, [{ ...qaResult('FAIL', '10'), body: '<!-- qa-result v1\nnot json\n-->' }]),
+  qaPr(80, [qaResult('NOT_EXECUTED', '10')], { files: ['src/api/orders.ts'] }),
+  qaPr(81, [qaResult('FAIL', '10')], { labels: ['qa-approved'], qaApproval: { head: 'sha81', human: true } })
+] })
+assert.deepEqual(autoQa.buckets.gateMissed.map(entry => entry.number), [60, 61, 62, 63, 64, 65, 66])
+assert.match(autoQa.buckets.gateMissed[0].reasons.join(' '), /never ran/)
+assert.match(autoQa.buckets.gateMissed[4].reasons.join(' '), /failed/)
+assert.deepEqual(autoQa.buckets.candidates.map(entry => entry.number), [70, 71, 72, 73, 74], 'a replaced, passing or malformed result changes nothing')
+assert.deepEqual(autoQa.buckets.noManualQa.map(entry => entry.number), [80], 'NOT_EXECUTED without a UI change is not must-test')
+assert.deepEqual(autoQa.buckets.coveredHuman.map(entry => entry.number), [81])
+console.log('PASS: a standing automatic QA FAIL or NOT_EXECUTED is must-test until a qualifying later result replaces it')
+
 const firstPassFixes = good({ config, batchBranch: 'stabilize/today', prs: [
   pr(40, { baseRefName: 'stabilize/today', labels: ['qa-failed'], files: [{ path: 'src/checkout/page.tsx', status: 'added' }] }),
   pr(41, { baseRefName: 'stabilize/today', labels: ['needs-qa'], files: [{ path: 'src/account/page.tsx', status: 'added' }] }),

@@ -4,6 +4,8 @@
 
 QAs a PR's UI change in a real browser through the configured browser-provider descriptor, capturing screenshots and a pass/fail report as concrete visual evidence. It runs after code review — if the PR has not been reviewed yet it invokes the review skill first — then exercises the changed surfaces and hands the evidence to reviewers as a PR comment (optionally signing off with self-QA labels). It stays read-only on source code: it never edits files, pushes, or merges. It also runs in a local, tracker-less mode that verifies the current worktree and writes artifacts.
 
+The scenario is frozen before the first run. An error it did not expect fails the step, a workaround is reported as a separate step, and every report lists deviations and unexpected errors. A bug proven to exist on the base branch, with a linked issue, is reported as `PRE_EXISTING` and does not fail the PR. When nothing could be run, the verdict is `NOT_EXECUTED`, not `PARTIAL`.
+
 ## Parameters
 
 | Parameter | Required | Description |

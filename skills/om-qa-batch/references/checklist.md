@@ -37,11 +37,18 @@ present approval without matching evidence stays must-test. `human` is
 true only for a verified human grant, never self-QA or a custom label.
 Malformed or head-unbound triage records are ignored.
 
+The `qa-result v1` block in an `om-auto-qa-pr` report gives its verdict. Pass
+every comment that carries one, whoever wrote it and for any head. Only a later
+result from the same author or a trusted automation identity replaces an earlier
+one: a `PASS` replaces a `FAIL`, and any run that happened replaces a
+`NOT_EXECUTED`. A missing identity can therefore only add a PR to the checklist,
+never drop one. A `PASS` block alone is not evidence of coverage.
+
 ## Buckets
 
 | Bucket | Meaning | In the checklist |
 |---|---|---|
-| `gateMissed` | Has a failed verdict, stale/unverified approval, an unanswered human QA gate, or trusted human triage without a qualifying human grant. It reached the base branch without the tester it required. | Must test, first. |
+| `gateMissed` | Has a failed verdict, stale/unverified approval, an unanswered human QA gate, trusted human triage without a qualifying human grant, a standing automatic-QA `FAIL`, or a UI change whose automatic QA was `NOT_EXECUTED`. It reached the base branch without the check it required. | Must test, first. |
 | `batchCheck` | Carries `humanQaPolicy.batchCheckLabel`, or trusted triage chose the batch lane. | Must test. |
 | `candidates` | A path, file-count, new-UI-file, feature or missing-evidence signal fired. | Agent decides (below). |
 | `coveredHuman` | A qualifying human approval is pinned to this head. | Appendix; re-check only when a later PR in the batch touches the same area. |

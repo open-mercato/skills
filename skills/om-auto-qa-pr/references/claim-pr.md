@@ -282,7 +282,7 @@ PR mode only; local mode skips the whole procedure. Run this **before** touching
 - A lock this run opened MUST be released in the final step even on failure — wrap teardown in a `trap`/finally. Release: remove `in-progress` via the tracker operation **unlabel-pr** (labels enabled only), remove this run's assignee claim if it was added solely for the lock, and post via **comment-pr**:
 
   ```text
-  🤖 `om-auto-qa-pr` completed: {PASS|FAIL|PARTIAL}. Evidence posted above. Lock released.
+  🤖 `om-auto-qa-pr` completed: {PASS|FAIL|PARTIAL|NOT_EXECUTED}. Evidence posted above. Lock released.
   ```
 
 - An **inherited chain lock** (step-1 re-entry: a flow runner such as `om-auto-fix-issue` or `om-auto-fix-pr` handed the lock off to this run) is never released here. Post the take-over comment before driving the app, and at teardown post the completion notice as `` 🤖 `om-auto-qa-pr` completed: {verdict}. Lock retained — chain continues. ``, leaving the label and assignee in place — the chain's driving skill releases at the end of its run (see the chained hand-off section above).

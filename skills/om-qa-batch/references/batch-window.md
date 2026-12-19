@@ -144,9 +144,10 @@ For each PR:
 - **get-pr** with `number,title,url,author,baseRefName,headRefName,headRefOid,labels,mergedAt,body`;
 - **get-pr-files** for path and status (added, modified, removed, renamed);
 - **list-issue-comments** for author, body and time; keep only comments that
-  carry a `<!-- qa-triage v1` block or the review automation's QA test
-  instructions (a comment whose marker names `om-auto-review-pr` and
-  🧪 QA test instructions), plus the PR body's own testing notes. Also read
+  carry a `<!-- qa-triage v1` block, a `<!-- qa-result v1` block (regardless of
+  author or head), or the review automation's QA test instructions (a comment
+  whose marker names `om-auto-review-pr` and 🧪 QA test instructions), plus the
+  PR body's own testing notes. Also read
   the latest qualifying QA grant or scope reconfirmation and its provenance
   when `qa-approved` is present; normalize it as `qaApproval` under
   `references/checklist.md`. Missing or stale evidence is never coverage.

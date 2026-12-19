@@ -103,19 +103,25 @@ const readTriage = pr => {
 
 const readNegativeQa = pr => {
   const results = []
-  for (const comment of pr.comments ?? []) {
+  for (const [order, comment] of (pr.comments ?? []).entries()) {
     const match = String(comment.body ?? '').match(/<!-- qa-result v1\s*([\s\S]*?)-->/)
     if (!match) continue
     try {
       const block = JSON.parse(match[1])
       if (!isObject(block) || !['PASS', 'FAIL', 'PARTIAL', 'NOT_EXECUTED'].includes(block.verdict)) continue
-      results.push({ verdict: block.verdict, author: normalizeLogin(comment.author), at: comment.updatedAt ?? comment.createdAt ?? '' })
+      const head = typeof block.head === 'string' && block.head.trim().length > 0 ? block.head.trim() : ''
+      const at = typeof comment.createdAt === 'string' ? Date.parse(comment.createdAt) : Number.NaN
+      results.push({ verdict: block.verdict, head, author: normalizeLogin(comment.author), at, order })
     } catch { continue }
   }
-  results.sort((left, right) => String(left.at).localeCompare(String(right.at)))
+  const isLater = (result, later) => Number.isFinite(result.at) && Number.isFinite(later.at)
+    && (later.at > result.at || (later.at === result.at && later.order > result.order))
+  const canReplaceAuthor = (result, later) => later.author !== '' && (later.author === result.author || trusted.has(later.author))
+  const canReplaceHead = (result, later) => later.head !== '' && (later.head === result.head || (Boolean(pr.headSha) && later.head === pr.headSha))
   const replacedBy = { FAIL: ['PASS'], NOT_EXECUTED: ['PASS', 'PARTIAL', 'FAIL'] }
-  const stands = verdict => results.some((result, index) => result.verdict === verdict
-    && !results.slice(index + 1).some(later => replacedBy[verdict].includes(later.verdict) && (later.author === result.author || trusted.has(later.author))))
+  const stands = verdict => results.some(result => result.verdict === verdict
+    && !results.some(later => later !== result && isLater(result, later) && replacedBy[verdict].includes(later.verdict)
+      && canReplaceAuthor(result, later) && canReplaceHead(result, later)))
   return ['FAIL', 'NOT_EXECUTED'].find(stands) ?? null
 }
 

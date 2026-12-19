@@ -40,7 +40,9 @@ page error, or a console error that shows the feature is broken. Fixture setup a
 direct API calls count too. Collect errors from **every** run in the session, not
 only the last one, because a later run with changed data looks clean. When the
 browser descriptor or the repo-local override provides an error log and a checker,
-use them; a checker that exits non-zero caps the verdict at PARTIAL.
+use them: classify every specific error the checker flags in the table below
+(default `FAIL`). A non-zero checker exit prevents `PASS` — cap at `PARTIAL` only
+when no step failed; an existing `FAIL` is never downgraded to `PARTIAL`.
 
 Give every unexpected error exactly one outcome, and list it in the report:
 
@@ -54,11 +56,19 @@ Give every unexpected error exactly one outcome, and list it in the report:
 
 - **`PRE_EXISTING` needs proof.** Record the base SHA, the reproduction on that SHA
   and the issue link. That the failing file is not in the diff is a reason to check
-  the base branch, not proof. Without all three the step stays `FAIL`. Search for an
-  open issue first and file one through `om-prepare-issue` when none exists; local
-  mode has no tracker and records the reproduction instead. Never describe a
-  suspected vulnerability in a public issue or comment: follow the repository's
-  security reporting policy, name only the affected step, and keep it `FAIL`.
+  the base branch, not proof. Without all three the step stays `FAIL`. Reproduce on
+  the base SHA in a **separate temporary worktree and environment** (cleaned up in
+  `trap`/finally) — never switch, stash, or mutate the PR or local worktree; when a
+  separate base environment cannot be provisioned, keep the step `FAIL`. Search open
+  issues first via **search-issues**; when none exists (in PR mode, including
+  `--orchestrated`), invoke `om-prepare-issue` under this skill's autonomous
+  contract without asking the user — make the recommended, most-reversible choice
+  yourself and document it in the comment (reuse a credible **open** duplicate by
+  commenting the new reproduction detail; file fresh linking a **closed** duplicate).
+  Local mode has no tracker and records the reproduction instead (`issue: "local"`).
+  Never describe a suspected vulnerability in a public issue or comment: follow the
+  repository's security reporting policy, name only the affected step, and keep it
+  `FAIL`.
 - **A workaround is a new step.** Another fixture, mode, role, data shape or route may
   be tried to learn more. Record it as its own step (`2b`) and as a deviation. The
   original step keeps its result.

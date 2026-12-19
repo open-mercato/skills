@@ -39,10 +39,12 @@ Malformed or head-unbound triage records are ignored.
 
 The `qa-result v1` block in an `om-auto-qa-pr` report gives its verdict. Pass
 every comment that carries one, whoever wrote it and for any head. Only a later
-result from the same author or a trusted automation identity replaces an earlier
-one: a `PASS` replaces a `FAIL`, and any run that happened replaces a
-`NOT_EXECUTED`. A missing identity can therefore only add a PR to the checklist,
-never drop one. A `PASS` block alone is not evidence of coverage.
+result (by `createdAt`, never `updatedAt`, failing closed on missing or invalid
+timestamps) from the same non-empty author or a trusted automation identity, for
+the same head or the PR's current head, replaces an earlier one: a `PASS`
+replaces a `FAIL`, and any run that happened replaces a `NOT_EXECUTED`. A
+missing identity, timestamp, or head can therefore only add a PR to the
+checklist, never drop one. A `PASS` block alone is not evidence of coverage.
 
 ## Buckets
 

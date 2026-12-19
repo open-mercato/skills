@@ -112,7 +112,8 @@ steps. `issue` is the issue link, or `local` in local mode.
 
 ```javascript
 function complexQaVerdict(steps) {
-  const proven = step => Boolean(step.baseSha && step.baseReproduction && step.issue)
+  const filled = value => typeof value === 'string' && value.trim().length > 0
+  const proven = step => filled(step.baseSha) && filled(step.baseReproduction) && filled(step.issue)
   const failed = step => step.result === 'FAIL' || (step.result === 'PRE_EXISTING' && !proven(step))
   const applicable = steps.filter(step => step.applicable !== false)
   if (!applicable.some(step => ['PASS', 'FAIL', 'PRE_EXISTING'].includes(step.result))) return 'NOT_EXECUTED'

@@ -60,7 +60,8 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
    **Write that evidence into the plan** for every expected error other than a
    401 or 403: what the base branch answers, and for a refusal the PR adds, a
    quote that announces exactly this refusal (not just the area it is in) and
-   every existing test that sends the request, opened and read. An existing
+   every existing test that sends the request in the shape the PR now refuses
+   (the same field change or body size), opened and read. An existing
    test that expects the request to succeed means the break is not announced:
    the refusal is a FAIL.
 9. **Whole record after a save.** Compare every field of the record with its

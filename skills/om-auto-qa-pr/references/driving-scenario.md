@@ -86,8 +86,8 @@ Give every unexpected error exactly one outcome, and list it in the report:
   an open page makes its background requests fail. Capture outgoing mail locally
   when a flow sends it (the repository-local override names how). Create fixtures
   through the product's UI or API, not with direct database writes, which skip its
-  defaults and side effects. Name a rate limit's `429` in the plan for a step that
-  can hit it.
+  defaults and side effects. Sign in with users you created or checked are active.
+  Name a rate limit's `429` in the plan for a step that can hit it.
 - **A workaround is a new step.** Another fixture, mode, role, data shape or route may
   be tried to learn more. Record it as its own step (`2b`) and as a deviation. The
   original step keeps its result.

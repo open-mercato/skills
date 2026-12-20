@@ -52,6 +52,11 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
    spec and data-integrity expectations disagree, report the conflict as a FAIL
    step that quotes each source; the spec wins over the PR text, and only a
    human can accept the data loss.
+   **A new refusal is a behavior change.** Before the plan expects an error the
+   PR adds, find out whether the same request works on the base branch: read its
+   code and the existing tests that send it, and run it there when unsure. If it
+   works there, the step expects it to keep working, unless the PR or its spec
+   announces the break; then report it as a behavior change in `deviations`.
 9. **Whole record after a save.** Compare every field of the record with its
    state before the save, not only the edited ones.
 10. **Reverse paths and lifecycle.** For each state change on money, stock,

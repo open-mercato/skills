@@ -31,6 +31,7 @@ in local mode and the source of the PR comment in PR mode.
 
 A step's `result` is `PASS`, `FAIL`, `PRE_EXISTING` or `not exercised`. A
 `PRE_EXISTING` step or error also carries `baseSha`, `baseReproduction` and `issue`.
+A `SCRIPT_ERROR` also carries `wrong` and `corrected`.
 Write `unexpectedErrors` and `deviations` in every report, as `[]` when empty.
 
 `$ARTIFACTS_DIR/report.md` is the authoritative human evidence report, posted

@@ -50,7 +50,7 @@ Give every unexpected error exactly one outcome, and list it in the report:
 |---|---|---|
 | `FAIL` | The default. | The step fails. |
 | `PRE_EXISTING` | The same request or action gives the same error on the base branch, the PR does not claim to fix it, and the report links an issue for it. | The step leaves the verdict, so it does not fail this PR. |
-| `SCRIPT_ERROR` | Your own script sent a malformed request directly to the API. Never for a request the app itself sent: that is product behavior. | None; say what was wrong. |
+| `SCRIPT_ERROR` | Your own script sent a malformed request directly to the API, or opened a wrong address and got a 400 or 404 there. Never for a request the app itself sent: that is product behavior. | None; record `wrong` and `corrected`. |
 | `EXPECTED` | A 401 or 403 on a step that checks a refusal, which the plan forgot to name. No other error can be expected afterwards. | None; say what it proves. |
 | `noise` | The repository lists it as known background noise, or only a development server shows it and the same step passed on a production build. | None. |
 
@@ -69,6 +69,11 @@ Give every unexpected error exactly one outcome, and list it in the report:
   Never describe a suspected vulnerability in a public issue or comment: follow the
   repository's security reporting policy, name only the affected step, and keep it
   `FAIL`.
+- **`SCRIPT_ERROR` needs both sides.** `wrong` is the malformed part of your call and
+  `corrected` is what you sent instead; for an address, both are paths, and the same
+  step ran again at the right one. An address the app led to (a click, a redirect) is
+  never yours. A well-formed request the app refused is not a `SCRIPT_ERROR` either,
+  even when the refusal looks right: a refusal missing from the plan stays `FAIL`.
 - **A workaround is a new step.** Another fixture, mode, role, data shape or route may
   be tried to learn more. Record it as its own step (`2b`) and as a deviation. The
   original step keeps its result.

@@ -16,8 +16,11 @@ for (const mode of ['standalone', 'orchestrated']) {
   assert.equal(verdict([{result:'not exercised',reason:'no browser'}]), 'NOT_EXECUTED', `${mode}: nothing ran`)
 }
 const proof = { baseSha: 'abc', baseReproduction: 'PUT /api/orders 400 on base', issue: 'https://tracker/1' }
-const preExisting = { result: 'PRE_EXISTING', ...proof }
-assert.equal(verdict([{result:'PASS'}, preExisting]), 'PASS', 'a proven base-branch bug does not fail the PR')
+const preExisting = { step: 2, result: 'PRE_EXISTING', ...proof }
+const repeat = { step: '2b', repeats: 2, result: 'PASS' }
+assert.equal(verdict([{result:'PASS'}, preExisting, repeat]), 'PASS', 'a proven base-branch bug does not fail the PR')
+assert.equal(verdict([{result:'PASS'}, preExisting]), 'PARTIAL', 'the check behind a base-branch bug was never shown to work')
+assert.equal(verdict([{result:'PASS'}, preExisting, { ...repeat, result: 'FAIL' }]), 'FAIL')
 for (const missing of Object.keys(proof)) {
   assert.equal(verdict([{result:'PASS'}, { ...preExisting, [missing]: undefined }]), 'FAIL', `PRE_EXISTING without ${missing}`)
   assert.equal(verdict([{result:'PASS'}, { ...preExisting, [missing]: '   ' }]), 'FAIL', `PRE_EXISTING with blank ${missing}`)
@@ -44,6 +47,10 @@ assert.match(driving, /without asking the user/)
 assert.match(driving, /record `wrong` and `corrected`/)
 assert.match(driving, /a refusal missing from the plan stays `FAIL`/)
 assert.match(reference, /\*\*A new refusal is a behavior change\.\*\*/)
+assert.match(reference, /\*\*Write that evidence into the plan\*\*/)
+assert.match(driving, /\| `ENVIRONMENT` \| A 502 or 503/)
+assert.match(driving, /\*\*A check behind a `PRE_EXISTING` error is repeated\.\*\*/)
+assert.match(driving, /\*\*Set up the environment so it adds no errors\.\*\*/)
 const templates = read('skills/om-auto-qa-pr/references/report-templates.md')
 assert.match(templates, /### ⚠️ Deviations and unexpected errors/)
 assert.match(templates, /<!-- qa-result v1\n/)

@@ -57,6 +57,12 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
    code and the existing tests that send it, and run it there when unsure. If it
    works there, the step expects it to keep working, unless the PR or its spec
    announces the break; then report it as a behavior change in `deviations`.
+   **Write that evidence into the plan** for every expected error other than a
+   401 or 403: what the base branch answers, and for a refusal the PR adds, a
+   quote that announces exactly this refusal (not just the area it is in) and
+   every existing test that sends the request, opened and read. An existing
+   test that expects the request to succeed means the break is not announced:
+   the refusal is a FAIL.
 9. **Whole record after a save.** Compare every field of the record with its
    state before the save, not only the edited ones.
 10. **Reverse paths and lifecycle.** For each state change on money, stock,
@@ -99,7 +105,8 @@ observable evidence (for example, the product supports only one language).
 Inapplicable rules are not required steps. An unavailable account, permission,
 environment or service makes an applicable rule unexercised, not inapplicable.
 A `PRE_EXISTING` step is excluded only with the proof `references/driving-scenario.md`
-requires; without it, count it as FAIL. When no step ran at all, the verdict is
+requires; without it, count it as FAIL. What that step checked counts only through a
+passing repeat (`repeats`); without one the result is at most PARTIAL. When no step ran at all, the verdict is
 NOT_EXECUTED, which grants nothing PARTIAL does not.
 A PASS requires every applicable required step to have passed. Any failed step
 means FAIL; otherwise an applicable unexercised step means PARTIAL, including
@@ -123,6 +130,8 @@ function complexQaVerdict(steps) {
   const applicable = steps.filter(step => step.applicable !== false)
   if (!applicable.some(step => ['PASS', 'FAIL', 'PRE_EXISTING'].includes(step.result))) return 'NOT_EXECUTED'
   if (applicable.some(failed)) return 'FAIL'
+  const repeated = step => applicable.some(other => String(other.repeats) === String(step.step) && other.result === 'PASS')
+  if (applicable.some(step => step.result === 'PRE_EXISTING' && !repeated(step))) return 'PARTIAL'
   const required = applicable.filter(step => step.result !== 'PRE_EXISTING')
   if (!required.length || required.some(step => step.result !== 'PASS')) return 'PARTIAL'
   return 'PASS'

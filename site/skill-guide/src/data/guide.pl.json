@@ -68,7 +68,7 @@
       "prompt": "Zaproponuj listę zadań do specyfikacji eksportu. Wydziel generowanie pliku, uprawnienia i pobieranie tak, by każdą zmianę można było ocenić osobno.",
       "label": "Podziel zakres na zadania"
     },
-    "om-implement-spec": {
+    "om-auto-implement-spec": {
       "question": "Jak zaimplementować uzgodniony zakres?",
       "outcome": "Zaimplementuj całą specyfikację lub jeden etap. Uruchom testy i odnotuj w specyfikacji, co jest już gotowe.",
       "prompt": "Zaimplementuj pierwszy etap specyfikacji eksportu. Sprawdź, czy przykładowy plik spełnia kryteria akceptacji.",

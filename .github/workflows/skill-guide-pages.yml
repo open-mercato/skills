@@ -4,16 +4,24 @@ name: skill-guide-pages
 on:
   push:
     branches: [main]
-    paths: ["site/skill-guide/**", ".github/workflows/skill-guide-pages.yml"]
+    paths:
+      - site/skill-guide/**
+      - docs/skills/**
+      - skills/**/SKILL.md
+      - .github/workflows/skill-guide-pages.yml
+  pull_request:
+    paths:
+      - site/skill-guide/**
+      - docs/skills/**
+      - skills/**/SKILL.md
+      - .github/workflows/skill-guide-pages.yml
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: skill-guide-pages
+  group: skill-guide-pages-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,10 +40,15 @@ jobs:
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: site/skill-guide/dist
 
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
     needs: build
     runs-on: ubuntu-latest
     environment:

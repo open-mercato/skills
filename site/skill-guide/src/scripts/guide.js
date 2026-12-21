@@ -44,16 +44,13 @@ async function copyPrompt(element, control) {
 $("dialog-copy").onclick = () =>
   copyPrompt($("dialog-prompt"), $("dialog-copy"));
 function openSkill(group, row) {
-  const { name, outcome, prompt } = row;
+  const { name, outcome, prompt, docUrl } = row;
   setPrintExample(name, prompt);
   $("dialog-group").textContent = group.name;
   $("dialog-title").textContent = name;
   $("dialog-outcome").textContent = outcome;
   $("dialog-prompt").textContent = name + " — " + prompt;
-  $("dialog-doc").href =
-    "https://github.com/open-mercato/skills/blob/main/docs/skills/" +
-    name +
-    ".md";
+  $("dialog-doc").href = docUrl;
   resetCopy($("dialog-copy"));
   $("skill-dialog").showModal();
 }

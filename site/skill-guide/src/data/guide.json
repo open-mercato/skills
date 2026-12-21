@@ -96,7 +96,7 @@
           "label": "Break the spec into tasks"
         },
         {
-          "name": "om-implement-spec",
+          "name": "om-auto-implement-spec",
           "question": "Can we build the agreed scope?",
           "outcome": "Implement a spec or one of its phases, run the tests and record progress in the spec.",
           "prompt": "Implement the first phase of the export spec. Check the sample file against the acceptance criteria.",
@@ -226,7 +226,7 @@
       "human": "Kept the same permissions as the order list.",
       "result": "Next test: two accounts with different access.",
       "skills": [
-        "om-implement-spec"
+        "om-auto-implement-spec"
       ],
       "icon": "M-5-4l-4 4 4 4m10-8 4 4-4 4M2-7-2 7"
     },

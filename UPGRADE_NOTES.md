@@ -30,6 +30,19 @@ against them — not against the copies shipped in this repo:
   failed, or never ran on a UI change, is must-test. PRs without the block are
   classified as before.
 
+## 2026-12-15 — Spec stage in the ticket lifecycle
+
+Newly generated `SDLC.md` files include a Spec stage between Design and
+Implement, naming `om-spec-writing` / `om-auto-write-spec` for authoring,
+`om-pre-implement-spec` for readiness review, and `om-auto-implement-spec`
+for implementation. The row is included regardless of `discovery.enabled`;
+work that does not require a specification skips the stage.
+
+Existing `SDLC.md` files are preserved by setup. Copy the Spec row from the
+updated `skills/om-setup-agent-pipeline/references/sdlc-template.md` into the
+existing lifecycle table, preserving local edits, or deliberately regenerate
+the document after reviewing those edits. No config migration is required.
+
 ## 2026-12-10 — `om-qa-batch --cut` opens a QA batch
 
 - New `--cut` action (stabilizer side): refuses while a batch PR is open,
@@ -219,6 +232,21 @@ Unsupported parseable shapes stop with the original state preserved; malformed
 reservations and foreign repository/user/version state still block recovery.
 Keep the existing transaction lock, backup/quarantine and positive owner/delegated
 process liveness checks. Historical plan completion never authorizes a merge.
+
+## 2026-11-20 — Specs with UI get a mockup prototype by default
+
+`om-spec-writing` now builds a clickable low-fi mockup with `om-mockup-prototype`
+(new `--spec` mode) for every spec that adds or changes a user-facing UI and
+links it as `Proposed prototype:`. `om-auto-write-spec` — and everything that
+delegates spec authoring to it — inherits this and screenshots the prototype as
+the proposed-UI evidence instead of authoring static HTML mockups. Prototypes
+land under `paths.prototypes` (default `.ai/prototypes`) in `specs/<slug>/`.
+Specs without UI are unaffected. Opt out per run with `--no-mockup` (alias
+`--no-mockups`), by declining mockups in the request, or by supplying your own
+mockups. `om-auto-write-spec` also posts the mockup's screens as inline
+screenshots in one `📸 UI mockups` PR comment; a later post marks the earlier
+one superseded. No config or descriptor migration; install `om-mockup-prototype`
+to get the prototypes — without it specs record `Mockups: skipped` and continue.
 
 ## 2026-11-20 — Immediate automerge is label-driven
 

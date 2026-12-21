@@ -16,6 +16,19 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-12-15 — Spec stage in the ticket lifecycle
+
+Newly generated `SDLC.md` files include a Spec stage between Design and
+Implement, naming `om-spec-writing` / `om-auto-write-spec` for authoring,
+`om-pre-implement-spec` for readiness review, and `om-auto-implement-spec`
+for implementation. The row is included regardless of `discovery.enabled`;
+work that does not require a specification skips the stage.
+
+Existing `SDLC.md` files are preserved by setup. Copy the Spec row from the
+updated `skills/om-setup-agent-pipeline/references/sdlc-template.md` into the
+existing lifecycle table, preserving local edits, or deliberately regenerate
+the document after reviewing those edits. No config migration is required.
+
 ## 2026-12-10 — `om-qa-batch --cut` opens a QA batch
 
 - New `--cut` action (stabilizer side): refuses while a batch PR is open,

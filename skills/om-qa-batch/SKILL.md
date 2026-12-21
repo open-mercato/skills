@@ -1,27 +1,33 @@
 ---
 name: om-qa-batch
-description: Tester-side QA of a daily batch PR (the base branch cut) or a release line. Picks the merged PRs that need a human eye, builds a smoke-plus-checklist, marks testing started so the batch is not refreshed, and records blockers, bugs and the stable or unstable verdict. Use for "test today's batch", "batch verdict".
+description: Batch QA of the base branch, both sides. --cut opens a batch (refuses while one is open, ranges from the last green tag, commits the record, opens the batch PR with a deterministic QA package). The tester side builds the smoke-plus-checklist, marks testing started, and records blockers, bugs and the verdict. Use for "cut a QA batch", "test today's batch", "batch verdict".
 ---
 
 # QA Batch
 
-The tester's companion for batch QA. Instead of testing every PR before
-merge, the team merges into the base branch and once a day cuts it into a
-batch branch that is opened as one PR back to the base. A human tests that
+Batch QA for the stabilizer and the tester. Instead of testing every PR
+before merge, the team merges into the base branch and, on demand, cuts it
+into a batch branch that is opened as one PR back to the base. `--cut` does
+that cut for the stabilizer (the person who owns the batch branch). A human tests that
 one build: a smoke pass of the main flows plus only the merged PRs that need
 a human eye. This skill decides which PRs those are, writes the checklist,
 and records the outcome on the batch PR so the stabilizer (the person who
 owns the batch branch) knows what blocks it.
 
-It never merges, tags, pushes, refreshes the batch, or fixes code: QA judges
-quality, the stabilizer owns the branch. By default it is read-only; tracker
-writes happen only through the explicit `--start`, `--blocker`, `--bug`,
-`--verdict` and `--retest` actions, each on the tester's request.
+It never merges, tags, refreshes the batch, or fixes code: QA judges
+quality, the stabilizer owns the branch. By default it is read-only; writes
+happen only through the explicit `--cut` (stabilizer) and `--start`,
+`--blocker`, `--bug`, `--verdict`, `--retest` (tester) actions.
 
 ## Arguments
 
 - `{target}` (optional) — the batch PR number/URL. Omitted → the open PR
-  whose head branch starts with `qaBatch.branchPrefix`.
+  whose head branch starts with `qaBatch.batchBranchPrefix` (default
+  `<branchPrefix>qa-`, e.g. `stabilize/qa-`; other `stabilize/` branches,
+  such as CI-fix bots', are never batches).
+- `--cut` — open a new batch from the base tip (see step C). Stabilizer only.
+- `--from <sha>` (optional, `--cut` only) — range start when no green tag or
+  merged batch exists (the first batch), or to override it on purpose.
 - `--range <from>..<to>` (optional) — test an explicit commit range instead
   of a batch PR (a release line before a release, or a dry run).
 - `--since <date>` (optional) — dry run over PRs merged into the base branch
@@ -51,13 +57,34 @@ writes happen only through the explicit `--start`, `--blocker`, `--bug`,
    **get-pr-files**, **list-issue-comments**, **search-issues**. Tracker
    writes, only under the actions in steps 6-9: **assign-pr**, **label-pr**,
    **unlabel-pr**, **set_pipeline_label**, **comment-pr**, **update-comment**,
-   **create-issue**.
+   **create-issue**; `--cut` adds **create-pr** and a push of the new batch
+   branch.
    Write actions also use **get-lock**, **acquire-lock**, **release-lock**,
    **get-claim-reset** and the claim operations in `references/claim-pr.md`.
    Before any write, acquire that action-scoped claim, verify it again, and
    register owned cleanup on every exit. Read-only runs never claim.
    `--range` and `--since` are read-only: reject combinations with write
    actions rather than certifying an approximate or unrelated build.
+   `--cut` combines with nothing but `--from` and `--stabilizer`.
+
+C. **`--cut`: open a batch (stabilizer).** Replaces steps 1-10; detail in
+   `references/cut.md`. (C1) Refuse while any open same-repository PR's head
+   starts with `qaBatch.batchBranchPrefix` (fork PRs are never batches). (C2) Check the cutter is a human account the
+   contribution guard allows (`allowedCutters` / `allowedCuttersFile`).
+   (C3) Range `FROM..TO`: `TO` = the base tip; `FROM` = `--from`, else the
+   last green tag of the most recently merged batch, else — that batch
+   merged without a green tag — its cut base (named with its merge commit
+   in the record), else stop for `--from`. (C4) Enumerate and classify
+   with steps 2-4, then render the QA package with
+   `scripts/render-package.mjs` (`references/qa-package.md`). (C5) Branch
+   `<batchBranchPrefix><BATCH_ID>` (the date, `-2`… for a later batch that
+   day; one id for branch, record, title and tag) from the base tip and
+   commit only the record
+   `qaBatch.recordPath`. (C6) Push it and **create-pr** into the base, ready
+   for review, titled `qaBatch.batchTitle`, body = the package. Report the
+   PR and the lifecycle the stabilizer follows: one QA pass, fixes only as
+   commits on the batch branch, `<greenTagPrefix><BATCH_ID>` tag on a
+   stable verdict (never skipped), merge back with a merge commit only.
 
 1. **Resolve the batch and its range.** Find the batch PR (or take
    `--range` / `--since`), read its head SHA, and find where the previous
@@ -149,11 +176,13 @@ writes happen only through the explicit `--start`, `--blocker`, `--bug`,
 
 ## Rules
 
-- Read-only unless the tester runs `--start`, `--blocker`, `--bug`,
-  `--verdict` or `--retest`; each action performs only the writes listed for
-  it.
-- Never merge, tag, push, refresh or close the batch, never edit code, and
-  never change labels on the PRs inside the batch.
+- Read-only unless the stabilizer runs `--cut` or the tester runs
+  `--start`, `--blocker`, `--bug`, `--verdict` or `--retest`; each action
+  performs only the writes listed for it.
+- `--cut` pushes only the new batch branch with its record commit and opens
+  its PR. Never merge, tag, push, refresh or close the batch otherwise,
+  never edit code, never merge or cherry-pick a source PR into a batch
+  branch, and never change labels on the PRs inside the batch.
 - Automation never gives a verdict: refuse `--verdict` when the current user
   is a bot or automation identity, and never derive a verdict from AI
   results alone. `qa-approved` here means a human tested this batch head;

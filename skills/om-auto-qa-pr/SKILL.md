@@ -96,11 +96,11 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
    the UI it shows** (routes, forms, tables, widgets). Never invent routes,
    fields, or behavior the diff does not contain.
 
-5. **Detect existing test coverage.** Check the diff for an integration/E2E test
-   covering the changed surface (`__integration__/`, `e2e/`, or runner-config
-   location; browser-level when UI changed) and record `HAS_UI_TEST=true|false`
-   as step 12's first gate. Also note unit, real-DB, API, and existing
-   integration coverage for step 12's gap check.
+5. **Inventory existing test coverage.** Inspect the diff and existing suites
+   for integration/E2E (`__integration__/`, `e2e/`, or runner-config location),
+   unit, real-DB, and API tests touching the changed behaviors, noting which
+   regression paths they cover and which remain untested for step 12's gap
+   check.
 
 6. **Check out the code to verify.**
    - **PR mode:** verify in an **isolated worktree**, never the primary one —
@@ -190,12 +190,14 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
       posts links + artifact paths — surface that limitation, not a failure.
       Never store evidence on the change's own branch.
 
-12. **Follow-up integration-test gate (only when `HAS_UI_TEST` is false).**
-    Apply the coverage-gap gate in `references/report-templates.md` (`skip` |
-    `extend-existing` | `api-only` | `browser-ui`). On `skip`, post no new PR
-    comment and append why to `report.json` `notes`. Otherwise post or update
-    one PR comment (**comment-pr**) — or append to `report.md` locally — scoped
-    only to the uncovered PR delta. Open a tracking issue only when asked.
+12. **Follow-up integration-test gate (always run).** Apply the coverage-gap
+    gate in `references/report-templates.md` (`skip` | `extend-existing` |
+    `api-only` | `browser-ui`) across every meaningful changed behavior and
+    regression path — partial test coverage does not short-circuit it. On
+    `skip`, post no new PR comment and append why to `report.json` `notes`.
+    Otherwise post or update one PR comment (**comment-pr**) — or append to
+    `report.md` locally — scoped only to the uncovered PR delta. Open a
+    tracking issue only when asked.
 
 13. **Labels, teardown, and lock release.**
 

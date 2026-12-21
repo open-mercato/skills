@@ -53,20 +53,26 @@ the limitation. The JSON schema above remains unchanged.
 
 ## Follow-up integration-test scenario (step 12)
 
-`HAS_UI_TEST=true` (step 5) short-circuits this step. When `HAS_UI_TEST` is
-false, do **not** post a follow-up comment automatically — first evaluate
-whether an uncovered regression gap remains after the PR's unit/real-DB/API
-tests and existing integration specs, and pick the cheapest effective outcome:
+Always run this coverage-gap gate across every meaningful changed behavior and
+regression path in the PR — a new or existing browser/integration test that
+covers only part of the diff (e.g., the happy path while leaving an error or
+recovery branch untested) does **not** short-circuit it. Do **not** post a
+follow-up comment automatically — evaluate whether any uncovered regression gap
+remains after the PR's new/updated integration/E2E, unit, real-DB, and API tests
+plus existing integration specs, and pick the cheapest effective outcome:
 
-- **`skip`** — no meaningful uncovered integration/UI gap (e.g., backend-only
-  change already covered by unit/real-DB/API tests and existing integration
-  specs, or pure refactor/config/docs). Post **no** new PR comment and append
-  the one-line skip reason to `report.json` `notes`. If an earlier run posted a
-  `## 🧪 Follow-up:` comment that is now superseded, update it in place when
-  the tracker supports comment updates (otherwise leave it untouched).
-- **`extend-existing`** — a small uncovered edge case fits as an extra
-  assertion in an existing integration spec; name that spec and the exact
-  assertion rather than proposing a new file.
+- **`skip`** — evidence shows every meaningful changed behavior and regression
+  path is already covered (e.g., the PR's new integration/E2E tests cover all
+  changed paths, a backend-only change is already covered by unit/real-DB/API
+  tests and existing integration specs, or pure refactor/config/docs). Post
+  **no** new PR comment and append the one-line skip reason to `report.json`
+  `notes`. If an earlier run posted a `## 🧪 Follow-up:` comment that is now
+  superseded, update it in place when the tracker supports comment updates
+  (otherwise leave it untouched).
+- **`extend-existing`** — an uncovered edge case or partial-coverage branch fits
+  as an extra assertion in an existing integration spec (including one added or
+  updated by this PR); name that spec and the exact assertion rather than
+  proposing a new file.
 - **`api-only`** — the gap is runtime HTTP, DI/registry, auth, or scoping
   wiring with no UI change; propose a lightweight API-only integration test
   (direct HTTP requests, no browser launch or UI login).

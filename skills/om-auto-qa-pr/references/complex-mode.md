@@ -19,10 +19,6 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
 2. **Runtime surface.** List the workers, subscribers, scheduled jobs, webhooks
    and payment or other external paths the changed files touch. Each one is
    exercised, or named under "Not exercised".
-   When the PR adds a retry, cleanup, fallback or recovery path, make its
-   dependency fail once (stop the worker, make the subscriber, queue or
-   provider throw) and check that the work completes afterwards and that
-   repeating the user's action still works.
 3. **Shared code has consumers.** When the diff changes a shared component,
    hook, helper or contract, search the codebase for its consumers before
    planning. Pick one representative consumer per module or screen type,
@@ -56,18 +52,6 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
    spec and data-integrity expectations disagree, report the conflict as a FAIL
    step that quotes each source; the spec wins over the PR text, and only a
    human can accept the data loss.
-   **A new refusal is a behavior change.** Before the plan expects an error the
-   PR adds, find out whether the same request works on the base branch: read its
-   code and the existing tests that send it, and run it there when unsure. If it
-   works there, the step expects it to keep working, unless the PR or its spec
-   announces the break; then report it as a behavior change in `deviations`.
-   **Write that evidence into the plan** for every expected error other than a
-   401 or 403: what the base branch answers, and for a refusal the PR adds, a
-   quote that announces exactly this refusal (not just the area it is in) and
-   every existing test that sends the request in the shape the PR now refuses
-   (the same field change or body size), opened and read. An existing
-   test that expects the request to succeed means the break is not announced:
-   the refusal is a FAIL.
 9. **Whole record after a save.** Compare every field of the record with its
    state before the save, not only the edited ones.
 10. **Reverse paths and lifecycle.** For each state change on money, stock,

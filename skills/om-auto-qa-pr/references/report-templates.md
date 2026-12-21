@@ -19,7 +19,7 @@ in local mode and the source of the PR comment in PR mode.
     { "step": 1, "priority": "P1", "action": "…", "expected": "…", "observed": "…", "result": "PASS", "screenshot": "step-01-…​.png" }
   ],
   "unexpectedErrors": [
-    { "step": 2, "error": "PUT /api/orders → 400 \"Choose a warehouse\"", "count": 2, "outcome": "FAIL | PRE_EXISTING | SCRIPT_ERROR | ENVIRONMENT | EXPECTED | noise", "why": "…" }
+    { "step": 2, "error": "PUT /api/orders → 400 \"Choose a warehouse\"", "count": 2, "outcome": "FAIL | PRE_EXISTING | SCRIPT_ERROR | EXPECTED | noise", "why": "…" }
   ],
   "deviations": [
     { "step": 2, "planned": "…", "ranInstead": "…", "recordedAs": "2b", "why": "…" }
@@ -31,7 +31,7 @@ in local mode and the source of the PR comment in PR mode.
 
 A step's `result` is `PASS`, `FAIL`, `PRE_EXISTING` or `not exercised`. A
 `PRE_EXISTING` step or error also carries `baseSha`, `baseReproduction` and `issue`.
-A `SCRIPT_ERROR` or `ENVIRONMENT` error also carries `wrong` and `corrected`. A step that
+A `SCRIPT_ERROR` also carries `wrong` and `corrected`. A step that
 repeats a check behind a `PRE_EXISTING` error carries `repeats` with the original step.
 Write `unexpectedErrors` and `deviations` in every report, as `[]` when empty.
 
@@ -53,7 +53,7 @@ proof. Omit empty notes and repeated descriptions of the PR.
 ### ⚠️ Deviations and unexpected errors
 | Step | Planned | Error or change observed | What ran instead | Outcome |
 |------|---------|--------------------------|------------------|---------|
-| 2 | {planned step} | {method, path, status and message, or the change made} | {step 2b, or nothing} | {FAIL / PRE_EXISTING with base SHA and issue link / SCRIPT_ERROR / ENVIRONMENT / EXPECTED / noise, with the reason} |
+| 2 | {planned step} | {method, path, status and message, or the change made} | {step 2b, or nothing} | {FAIL / PRE_EXISTING with base SHA and issue link / SCRIPT_ERROR / EXPECTED / noise, with the reason} |
 
 ### 📸 Screenshots
 ![{screen and state; what this image proves}]({path or url})

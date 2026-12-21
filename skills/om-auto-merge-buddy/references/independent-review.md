@@ -40,7 +40,10 @@ ordinary later comment does not revoke an approval.
 
 If automatic review is already valid but independent approval is missing,
 end `waiting-human` with reason `independent native review required`, a future
-cheap scheduler check and the exact missing evidence. Do not rerun a producing
+cheap scheduler check and the exact missing evidence. Before waiting, clear a
+stale `changes-requested` pipeline label via `set_pipeline_label` to `review`
+after verifying the current head and the resolution of actionable feedback.
+Preserve human vetoes. Do not rerun a producing
 stage, consume an attempt, or reuse signal 1 from an earlier default run.
 An unresolved actionable objection instead requires autofix, not idle waiting.
 

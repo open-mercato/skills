@@ -4,7 +4,9 @@ Detailed procedure for step 10 of `om-auto-review-pr`. The authoritative label i
 
 ## Submit the verdict
 
-Submit the review via the tracker operation **review-pr**: verdict approve when approved; verdict request changes on any blocker, or any major without a documented waiver.
+Apply the `om-code-review` severity rules to the current head. Require changes for outstanding blockers and majors that need a fix, including inherited findings, conflicts, and failing required checks. Honor any stricter repository severity rules. Keep required human-only decisions, waivers, and independent approvals visible as merge gates.
+
+Use **review-pr** for an approving verdict or an actionable request for changes. When a human decision prevents an approving verdict and no actionable changes remain, use **comment-pr** to name the gate and report `BLOCKED` in the completion and final reports. Use the existing `outcome=blocked` in orchestrated mode. When automatic review passes and only independent approval is pending, submit the automatic review evidence normally and report the pending approval. The orchestrator evaluates its own independent approval policy. Leave other reviewers' native reviews in place.
 
 Post the concise `om-code-review` report as the authoritative review body.
 Keep Verdict, Summary, severity fields, every actionable finding, and the
@@ -26,8 +28,10 @@ Pipeline-label transitions go through the `set_pipeline_label` helper (usage: `s
 Label rules:
 
 - If the PR has no pipeline label when review starts, set `review` before continuing so the state machine is explicit.
-- If the verdict is changes requested, set `changes-requested`.
-- If the verdict is approved, set `merge-queue` — both when the PR requires QA (`needs-qa` present, no `skip-qa`) and when it does not. Keep `needs-qa` in place when present; when `qaGate` is on, the QA-approval gate blocks the actual merge until a QA reviewer adds `qa-approved`. When `qaGate` is off, `needs-qa` is advisory only. When `qaGateLabel` names another label, the gate keys on that label and `needs-qa` only asks for automatic QA.
+- Use `changes-requested` while a required change remains outstanding. Confirm resolution against the current diff and review evidence. An empty thread list or green CI alone is insufficient to establish resolution, and missing evidence for a previous request leaves it outstanding.
+- As soon as no required changes remain, replace stale `changes-requested` using `set_pipeline_label`. Use `review` while a human decision or effective approval is pending, including while submitting a new approval. Use `merge-queue` once an effective approval and the repository's other review gates are verified for the current head. Pending CI alone never delays either transition. Keep `needs-qa` when present. Required CI and QA still govern the actual merge.
+- Before changing a stale label, verify the live head and the review evidence again. Preserve human-owned pipeline states such as `qa`, `qa-failed`, `blocked`, and `do-not-merge`. In orchestrated mode report the disposition to the label owner.
+- Verify the destination label exists before calling the pipeline guard. If `review` is missing and only a stale `changes-requested` needs clearing, use the guarded **unlabel-pr** on that label alone and report the missing destination.
 - **Human-QA gate label.** The QA lane, including the human lane `HUMAN_QA_LABEL` (`qaGateLabel` when it names a label other than `needs-qa`), is decided by the step 2a triage: `references/qa-triage.md`. Honor human-verdict precedence and orchestrator label ownership from that reference. Apply what it decided, record its reasons in the label-rationale comment, never remove a human lane a human or an earlier triage applied, and never apply or remove `qaReadyLabel`.
 - **Never set the `qa` pipeline label from this skill.** `qa` means "manual QA is in progress" and is applied **manually by a QA reviewer** when they pick the PR up to test it. This skill only requests QA with the `needs-qa` meta label; it never sets, moves to, or removes `qa`.
 - **Never apply `qa-approved` based on reading the diff** — code-review approval is not QA approval. `qa-approved` is earned only by manual QA (by a QA reviewer, or by an engineer via the self-QA exception). Until it lands, a `needs-qa` PR sits in `merge-queue` blocked by the QA-approval gate whenever `qaGate` is on.
@@ -56,3 +60,7 @@ Rules:
 - Do this for every `changes-requested` outcome, including verdicts driven by merge conflicts or failing required checks and the duplicate/already-merged early exit.
 - If the author cannot be assigned (bot/deleted account/permission issue), keep the current assignee and leave the same handoff comment without the reassignment claim.
 - Keep the handoff separate from a label-rationale comment when both are needed; link the findings rather than repeating them.
+
+## Reconcile a recovered CI-only blocker
+
+During step 13, if all recorded CI blockers are now verified clear and no other requested change remains, refresh the review evidence and apply the same label rules on the unchanged head. An outstanding human gate still routes to `review`. Before any late CI label correction, verify the PR is open and the head, review disposition, and label still match this run's evidence. If a newer run owns the PR or took over monitoring, report this run's CI result without changing its pipeline or monitoring state. Update the label rationale whenever this run changes the pipeline label.

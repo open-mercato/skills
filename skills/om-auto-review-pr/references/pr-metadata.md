@@ -55,7 +55,8 @@ Rules:
 
 - If there is no prior review from the current reviewer, this is a normal review.
 - If there is a prior review from the current reviewer and the PR head SHA changed after that review, this is a re-review of updated code.
-- If there is a prior review from the current reviewer and the head SHA did not change, only continue when the user explicitly asked for a re-review. Otherwise, stop and report that there are no new commits to review.
+- If the head is unchanged and the PR carries `changes-requested`, recheck the previous blocker areas, including the skill's own prior findings, and refresh effective review feedback, conflicts, and required checks. Reconcile the label through step 10 even on an automatic rerun. A successful CI rerun, resolved feedback, or a recorded human decision can change the disposition without a commit.
+- On other unchanged heads, continue only for an explicit re-review or an invocation mode that requires it. Otherwise, report that there are no new commits to review.
 
 When re-reviewing:
 

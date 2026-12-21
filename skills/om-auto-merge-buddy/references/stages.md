@@ -50,6 +50,12 @@ Retain that evidence, then check the resolved independent-review policy before
 applying signal 1. A strict native-only wait runs no further stage or attempt. When it pushed,
 signals 2 and 3 are re-evaluated for the new head per `references/signals.md`.
 
+When the review reports a human-only blocker and confirms that no requested
+changes remain, verify its evidence URL against the current head and effective
+review feedback. If `changes-requested` is stale, transition it to `review`
+through the pipeline guard before ending the visit. Preserve human vetoes and
+leave signal 1 ungranted until its normal review requirements are satisfied.
+
 ## Stage 2 — QA (signal 2 missing)
 
 First apply `references/human-gates.md`. Apply the QA route for the current policy after veto checks. Every `om-auto-qa-pr {pr} --orchestrated` invocation skips its review-first gate because signal 1 already holds. Pass existing PASS evidence and the precise coverage gaps so the child can reuse covered scenarios.

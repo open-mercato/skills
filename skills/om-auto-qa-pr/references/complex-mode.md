@@ -19,6 +19,10 @@ top (its locale list, its risk checklist, its seeded accounts). Read it first.
 2. **Runtime surface.** List the workers, subscribers, scheduled jobs, webhooks
    and payment or other external paths the changed files touch. Each one is
    exercised, or named under "Not exercised".
+   When the PR adds a retry, cleanup, fallback or recovery path, make its
+   dependency fail once (stop the worker, make the subscriber, queue or
+   provider throw) and check that the work completes afterwards and that
+   repeating the user's action still works.
 3. **Shared code has consumers.** When the diff changes a shared component,
    hook, helper or contract, search the codebase for its consumers before
    planning. Pick one representative consumer per module or screen type,

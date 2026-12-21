@@ -292,7 +292,7 @@ Decision tree:
 **Release** (step 12 of the skill body — always, even on failure; use a `trap` or equivalent finally-block so a crash or early stop still clears the lock):
 
 1. When `LABELS_ENABLED` is `true`, remove the `in-progress` label from `{prNumber}` via the tracker operation **unlabel-pr**.
-2. Post the lock-release comment via **comment-pr**, where `VERDICT` is the decision from steps 9–10 (`APPROVED` or `CHANGES REQUESTED`):
+2. Post the lock-release comment via **comment-pr**, using the disposition from steps 9–10 for `VERDICT` (`APPROVED`, `CHANGES REQUESTED`, or `BLOCKED`):
 
 ```text
 🤖 `om-auto-review-pr` completed: {VERDICT}. Lock released.

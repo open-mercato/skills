@@ -9,6 +9,7 @@ standalone runs never read it.
 ## Shared contract
 
 - **Precondition.** The PR must carry `in-progress`, which is the orchestrator's live claim. Without it, stop before any work and report `outcome=blocked reason="orchestrated without a held claim"`.
+- **Review gate still applies.** Step 0a (current-head triage, run through `om-triage-pr` when missing, and acceptance for an external author) runs under the held claim too. A miss is a wait, never `blocked`: return `outcome=waiting-triage` or `outcome=waiting-acceptance` with the missing signal as the reason, without review, review labels or handoff (`references/review-gate.md`).
 - **Skip** — owned by the orchestrator:
   - the claim check, claim, take-over, completion and release comments;
   - every label mutation, including the label-rationale comment (pipeline, meta, QA, priority, risk, `in-progress`, `ci-monitoring`);
@@ -22,10 +23,10 @@ standalone runs never read it.
 - **Report.** End the final report with exactly one line, followed by the usual `PR:` line (the replacement's when one was opened):
 
   ```text
-  RESULT: <skill> outcome=<pass|fail|pending|blocked> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
+  RESULT: <skill> outcome=<pass|fail|pending|blocked|waiting-triage|waiting-acceptance> head=<sha> [replacement=<n>] [evidence=<url>] [selfqa=<eligible|ineligible>] reason="<one sentence>"
   ```
 
-  `head` is the PR head SHA as this run leaves it. `pass` means the work this skill exists for succeeded on that head. `fail` means it ran and did not succeed, and `reason` names the top blocker. `pending` means this run pushed and CI must now run. `blocked` means an agent cannot clear the blocker: a missing credential, an architectural decision, a contract-breaking scope change, or an infra outage.
+  `head` is the PR head SHA as this run leaves it. `pass` means the work this skill exists for succeeded on that head. `fail` means it ran and did not succeed, and `reason` names the top blocker. `pending` means this run pushed and CI must now run. `waiting-triage` / `waiting-acceptance` mean the step-0a review gate is not met yet and nothing else was done. `blocked` means an agent cannot clear the blocker: a missing credential, an architectural decision, a contract-breaking scope change, or an infra outage.
 
 ## om-auto-review-pr specifics
 
@@ -41,4 +42,4 @@ standalone runs never read it.
 - **Self-authored PRs.** When the host rejects the approving review because the PR author is `CURRENT_USER`, post the same review body via **comment-pr**. That comment is the approval evidence; report it as `evidence=`.
 - **Fork heads.** Run the carry-forward flow (`references/fork-pr-flow.md`) as usual, including its full label transfer to the replacement (category, priority, risk, QA requirement, custom labels, and the automerge label). That transfer is the one label mutation this mode keeps, because a new PR must start fully labeled. Report `replacement=<n>` with the replacement's head.
 - **Deferred findings evidence.** Keep explicitly deferred actionable nits, nonblocking findings and out-of-scope work in a `Deferred follow-ups` section of the submitted review body: stable finding id, source location, concrete ask, reason for deferral and acceptance criteria. `evidence=` remains the submitted review/comment URL. The orchestrator reads that work product and creates follow-up issues; this skill never changes the `RESULT:` grammar or clears a blocker by marking it deferred.
-- **Outcome:** `pass` = the final submitted verdict approves `head` after the autofix loop. `fail` = changes are still requested after the loop, with the top blocker as the reason. `blocked` = one of step 11's critical stops. This skill never returns `pending`.
+- **Outcome:** `pass` = the final submitted verdict approves `head` after the autofix loop. `fail` = changes are still requested after the loop, with the top blocker as the reason. `blocked` = a critical stop or a required human decision within the review. For a human-only blocker, state that no changes are requested so the orchestrator can reconcile the label under its own gates. This skill never returns `pending`.

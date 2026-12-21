@@ -7,12 +7,13 @@ references, expanding only for a decision or blocker that cannot be linked.
 ## Final run report
 
 ```markdown
-🔍 `om-auto-review-pr`: {APPROVED | CHANGES REQUESTED} — {concrete reason and recommended next action}.
+🔍 `om-auto-review-pr`: {APPROVED | CHANGES REQUESTED | BLOCKED} — {concrete reason and next action}.
 {What changed during autofix or re-review, if anything; link the authoritative review.}
 🧪 {Validation and required-CI outcome; any pending/failed/skipped checks and their consequence}.
 {Remaining QA, decision, or access requirement; give the next action.}
 ```
 
+Use `BLOCKED` when a required human decision prevents the review from approving. When the review can approve, include any independent approval still pending in the reason.
 When autofix was ineligible, preserve
 `autofix: skipped (not my PR — re-run with --autofix to fix it here)`.
 Surface inability to read inline feedback, a draft left intentionally incomplete,

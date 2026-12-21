@@ -72,6 +72,7 @@ Before any of that, `om-discover` establishes the product context every later de
 | Triage | Confirm the issue is real, still unfixed on `{{baseBranch}}`, and not already claimed or covered by an open PR. Read-only; stops the chain cleanly when there is nothing to do. | `om-verify-in-repo` or a human | Confirmed actionable, or closed as no-action |
 | Claim | The author claims the ticket so concurrent agents back off. See the claim protocol below. | `om-fix` / `om-auto-create-pr`, or a human | Claim visible on the ticket |
 | Design | For a user-facing change, the flow and its states are settled before the code exists: what the screen does when empty, loading, in error, and without permission, and what the change deliberately does not do. Detailed screens may be designed from the specification with repository components; only an accepted version becomes its `Prototype:` reference. A ticket that touches no UI skips this stage. | `om-ux-shape`, optionally `om-ux-design` when chosen, or a human designer | The flow and its states are decided, or the ticket is not user-facing |
+| Spec | For work requiring a specification, write or refine it, review its readiness, then hand the ready spec to implementation. Direct fixes without a spec skip this stage. | `om-spec-writing` / `om-auto-write-spec` (authoring), `om-pre-implement-spec` (readiness review), `om-auto-implement-spec` (implementation), or a human | Spec ready and handed to implementation, or no spec required |
 | Implement | Locate the minimal change surface (`om-root-cause`, read-only), then implement the change with regression tests and run the validation gate. Task briefs without a ticket go through `om-auto-create-pr`, which plans, implements phase by phase in an isolated worktree, and runs the same gate. | `om-root-cause` + `om-fix`, `om-auto-create-pr`, or a human author | Change complete, validation gate green |
 | PR | Commit, push, and open a PR against `{{baseBranch}}` with normalized labels. On a hand-worked branch, `om-check-and-commit` runs the gate, fixes obvious drift, and pushes when green. | `om-open-pr`, `om-auto-create-pr`, or `om-check-and-commit` | Open, labeled PR |
 | Review loop | The reviewer reads the diff against the `om-code-review` checklist and approves or requests changes. Requested changes are addressed (`om-auto-continue-pr` resumes agent PRs from the tracking plan, and adopts a PR that has none by reconstructing the plan from the PR's own context) and the PR is re-reviewed until approved. A user-facing change also gets a design pass: `om-ux-review-pr` walks the changed screens and reports findings ranked by user impact. That pass is advisory — it informs the review, it does not hold the merge. | `om-auto-review-pr` (single PR), `om-review-prs` (sweep), `om-ux-review-pr` (design pass), or a human | Approving review submitted |
@@ -126,6 +127,7 @@ Pipeline labels are mutually exclusive: a PR carries at most one, and it names w
 - The reviewer moves it: request changes → `changes-requested`; after fixes it returns to `review`; approval → `merge-queue`.
 - `merge-queue` is routing, not proof of QA: a `needs-qa` PR legitimately sits there until QA signs off.
 - When `qaGateLabel` in `.ai/agentic.config.json` names a narrower label (for example `needs-human-qa`), the QA-approval gate keys on that label: automation applies it to protected-risk and human-only PRs, a human may add it to any PR that needs a tester, and only a human QA sign-off clears it. `needs-qa` alone then asks for automatic QA and does not block the merge.
+- When `humanQaPolicy.batchCheckLabel` names a label, triage adds it to merged-later work a human should look at once it lands (approved-design UX, hard-to-automate interactions, customer-facing paths). It never blocks the merge; the tester checks those PRs in the next batch with `om-qa-batch`, and records the batch verdict on the batch PR with `qa-approved` or `qa-failed`.
 - Only a QA reviewer sets the `qa` pipeline label. They move a queued `needs-qa` PR from `merge-queue` to `qa` while testing, then back to `merge-queue` with `qa-approved` on pass, or to `qa-failed` on failure. Automated skills request QA with `needs-qa`; they never set `qa`.
 - `blocked` and `do-not-merge` are set and cleared by humans and stop the flow wherever it is.
 
@@ -213,11 +215,12 @@ human routing wait for a human; no preference fabricates approval labels.
 ### Immediate automation-only approval
 
 When an authorized PR carries both `automerge-now` and `automerge-force`,
-the buddy posts a PR comment stating that it skipped human QA and the
-protected-area check. The merge requires automated code review with actionable
+the buddy posts a PR comment stating that it skipped the protected-area
+check and let automatic QA satisfy `needs-qa`. The merge requires automated code review with actionable
 findings resolved, a real host CI pass or a complete local CI mirror, and
 current-head auto-QA PASS with coverage when QA applies. This policy skips
-ordinary human sign-offs, including separate native approval. A covered
+ordinary human sign-offs, including separate native approval, except an
+active narrower human-QA gate label, which still needs a human sign-off. A covered
 current-head auto-QA PASS satisfies `needs-qa` without `qa-approved` when the
 QA gate applies. Active `qa` stops preparation and merge under either policy
 until the QA reviewer removes it. Unresolved workflow approval holds block

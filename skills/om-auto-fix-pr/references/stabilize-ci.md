@@ -171,8 +171,9 @@ Stop the loop and go to step 5 when **all** hold:
 Stop early — without declaring merge-ready — when `--max-iterations` is reached or a
 genuine blocker remains (an unresolvable conflict, a real failure the fix for which
 is out of scope, a design objection from review). In that case leave the PR in the
-honest pipeline state (`changes-requested` or `blocked`), do not file it as
-merge-ready, and report the specific blocker so a human or a later run can take it.
+pipeline state that matches the blocker. Keep the review skill's `review` disposition
+when the only remaining requirement is a human decision or independent approval.
+Report the specific blocker and keep the PR out of the merge queue.
 
 ## Convergence guardrails
 

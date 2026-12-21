@@ -53,6 +53,7 @@ This skill is a sweep, not a single-PR step: it finds every unreviewed open PR a
    1. Print `Reviewing PR #{number}: {title} ({index} of {total})`
    2. Run the full `om-auto-review-pr` workflow — without `--autofix`: a sweep reviews other authors' PRs, so each run ends with the verdict and author handoff, never pushed fixes (pass `--autofix` per PR only when the user asked the sweep to fix what it finds)
    3. Record the verdict and a one-sentence outcome for the step 6 summary — what drove the verdict, or why the review could not run
+      A PR that fails `om-auto-review-pr`'s review gate (its step 0a: no current-head triage, or an external PR without a human maintainer's acceptance label) comes back unclaimed and unreviewed: count it as skipped and carry the gate's missing signal and next action into the summary row
    4. Continue to the next PR
 
    Between PRs, print only this one-line progress marker — each full review stays on its PR; step 6 reports decisions and links:

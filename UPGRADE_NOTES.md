@@ -55,6 +55,19 @@ the document after reviewing those edits. No config migration is required.
   head; never squash or rebase. Allow merge commits for batch PRs in the
   base branch rules before the next merge-back.
 
+## Codex as staged-harness host
+
+Host selection is repository policy. Existing `host: "claude"` stays binding;
+`--host codex` does not override it. Deliberately update the shared host setting
+to switch conductors, and regenerate bound artifacts. Per-user provider overlays
+are not a supported way to switch host across capture/review/staging. The shipped
+template omits host so its legacy default cannot silently select Codex; setup
+still records the selected active host explicitly.
+
+Refresh `om-harness`, `om-setup-agent-harness`, `om-fix-issue`, `om-implement-feature`, and their installed aliases together. Setup now detects Codex or Claude and records `agentHarness.host`; `--host` may make the choice explicit. Codex setup creates no Claude output styles or settings/hooks. Existing Claude configurations and version 1 artifacts remain supported.
+
+For Codex, regenerate review packets and fresh-host attestations as envelope version 2; do not relabel a Claude artifact. Pass the same resolved `--host` to capture, preparation, and council review. Capture binds the host for stage. Test a bound fresh review and stage in a disposable fixture, not just adapter probes. The Codex host pass is separate from any Codex advisor and never satisfies provider policy. These requirements supersede the historical Claude-only descriptions below.
+
 ## 2026-11-28: Opt-in review gate — triage and human acceptance before review
 
 **Additive; nothing changes until you opt in.** An unchanged version-1

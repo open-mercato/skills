@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process'
 
 function deny(message) { process.stderr.write(`[om-harness] ${message}\n`); process.exit(2) }
 function gitDirectory(cwd, flag) {
-  const result = spawnSync('git', ['rev-parse', flag], { cwd, encoding: 'utf8', timeout: 5000 })
+  // LC_ALL=C keeps git's messages untranslated for the "not a git repository" check below.
+  const result = spawnSync('git', ['rev-parse', flag], { cwd, env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', timeout: 5000 })
   if (result.status === 0) return resolve(cwd, result.stdout.trim())
   if (/not a git repository/i.test(result.stderr || '')) return null
   deny('Cannot establish whether a staged-only run is active.')

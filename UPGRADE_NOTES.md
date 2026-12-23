@@ -16,6 +16,12 @@ against them — not against the copies shipped in this repo:
 | `SDLC.md`, `CODE_REVIEW.md`, `BACKWARD_COMPATIBILITY.md`, `AGENTS.md` starter | `om-setup-agent-pipeline` | Regenerated only when missing — edit or regenerate deliberately |
 | `.ai/skills/<name>/SKILL.md` repo-local overrides | you | Never touched by upgrades; review them against new skill behavior |
 
+## 2026-12-22 — GitHub `checkout-pr` no longer passes a rejected flag
+
+`gh` rejects `--recurse-submodules=no`, so **checkout-pr** failed in the shipped
+GitHub descriptor. Re-sync `.ai/trackers/github.md`, or change that operation
+to `gh pr checkout {prNumber}`. No config migration is required.
+
 ## 2026-12-15 — Spec stage in the ticket lifecycle
 
 Newly generated `SDLC.md` files include a Spec stage between Design and

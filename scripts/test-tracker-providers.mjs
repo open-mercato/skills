@@ -67,6 +67,11 @@ for (const [name,provider] of [["linear",linear],["jira",jira]]) {
   }
 }
 const githubOperations = operationHeadings(github);
+// gh parses `--recurse-submodules=<value>` as a Go bool and rejects `no` before checking out.
+for (const [name, descriptor] of [["shipped", github], ["repository", read(".ai/trackers/github.md")]]) {
+  const checkout = descriptor.match(/#### checkout-pr[\s\S]*?```bash\n([\s\S]*?)```/)?.[1];
+  assert.equal(checkout?.trim(), "gh pr checkout {prNumber}", `${name} GitHub descriptor: checkout-pr command`);
+}
 for (const [name, descriptor] of [["linear", linear], ["jira", jira]]) {
   assert.deepEqual(
     operationHeadings(descriptor),

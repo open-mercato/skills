@@ -4,6 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { stopProcessTree } from './lib/skill-eval/runner.mjs';
 import { hasPathSeparator } from './lib/skill-eval/storage.mjs';
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -20,6 +22,20 @@ async function waitFor(check, message, attempts = 200) {
   }
   throw new Error(message);
 }
+
+test('Unix process-tree cancellation leaves no referenced timer after the group exits',
+  { skip: process.platform === 'win32' }, async () => {
+    const activeTimers = () => process.getActiveResourcesInfo().filter((type) => type === 'Timeout').length;
+    const initialTimers = activeTimers();
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    const closed = once(child, 'close');
+    stopProcessTree(child);
+    await closed;
+    assert.equal(activeTimers(), initialTimers);
+  });
 
 test('portable paths and process-tree cancellation cover Windows and Unix contracts', async (t) => {
   assert.equal(hasPathSeparator('bin/codex'), true);

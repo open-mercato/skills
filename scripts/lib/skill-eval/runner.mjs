@@ -124,9 +124,21 @@ export function stopProcessTree(child) {
   try {
     process.kill(-child.pid, 'SIGTERM');
   } catch {}
-  setTimeout(() => {
+  const escalation = setTimeout(() => {
     try { process.kill(-child.pid, 'SIGKILL'); } catch {}
-  }, 1000);
+  }, 1000).unref();
+  child.once('close', () => {
+    try {
+      process.kill(-child.pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') {
+        clearTimeout(escalation);
+        return;
+      }
+    }
+    // The leader exited first. Keep the escalation alive for the remaining group.
+    escalation.ref();
+  });
 }
 
 export async function run(output, { execute: executeTrials = false, retryFailed = false } = {}) {

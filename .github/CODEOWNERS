@@ -1,0 +1,8 @@
+# Changes to CI need approval from a maintainer. This file only requests reviews;
+# the approval is enforced by "Require review from Code Owners" in the main ruleset.
+
+/.github/workflows/  @open-mercato/core-team
+/.github/actions/    @open-mercato/core-team
+
+# Without this line, a PR could remove the rules above without owner approval.
+/.github/CODEOWNERS  @open-mercato/core-team

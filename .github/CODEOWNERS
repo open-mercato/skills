@@ -1,9 +1,9 @@
-# Changes to CI need approval from an organization admin. This file only requests
+# Changes to CI need approval from one of the owners below. This file only requests
 # reviews; the approval is enforced by "Require review from Code Owners" in the
-# main ruleset. Update these lines when the organization admins change.
+# main ruleset.
 
-/.github/workflows/  @dominikpalatynski @MStaniaszek1998 @patzick @pkarw @tkarwatka
-/.github/actions/    @dominikpalatynski @MStaniaszek1998 @patzick @pkarw @tkarwatka
+/.github/workflows/  @patzick @pkarw @dominikpalatynski
+/.github/actions/    @patzick @pkarw @dominikpalatynski
 
 # Without this line, a PR could remove the rules above without owner approval.
-/.github/CODEOWNERS  @dominikpalatynski @MStaniaszek1998 @patzick @pkarw @tkarwatka
+/.github/CODEOWNERS  @patzick @pkarw @dominikpalatynski

@@ -1,12 +1,12 @@
-# Changes to CI need approval from one of the owners below. This file only requests
+# Changes to CI need approval from the owning team below. This file only requests
 # reviews; the approval is enforced by "Require review from Code Owners" in the
 # main ruleset.
 
-/.github/workflows/  @patzick @pkarw @dominikpalatynski
-/.github/actions/    @patzick @pkarw @dominikpalatynski
+/.github/workflows/  @open-mercato/deploy-admins
+/.github/actions/    @open-mercato/deploy-admins
 
 # agent-browser-pin.yml runs a script from here with a write token.
-/scripts/            @patzick @pkarw @dominikpalatynski
+/scripts/            @open-mercato/deploy-admins
 
 # Without this line, a PR could remove the rules above without owner approval.
-/.github/CODEOWNERS  @patzick @pkarw @dominikpalatynski
+/.github/CODEOWNERS  @open-mercato/deploy-admins

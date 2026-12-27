@@ -1,0 +1,59 @@
+name: skill-guide-pages
+
+# Build the skill guide (site/skill-guide) and publish it to GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/skill-guide/**
+      - docs/skills/**
+      - skills/**/SKILL.md
+      - .github/workflows/skill-guide-pages.yml
+  pull_request:
+    paths:
+      - site/skill-guide/**
+      - docs/skills/**
+      - skills/**/SKILL.md
+      - .github/workflows/skill-guide-pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-guide-pages-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site/skill-guide
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/skill-guide/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site/skill-guide/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

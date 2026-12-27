@@ -251,6 +251,26 @@ process.stdout.write(JSON.stringify({...(process.argv.includes('--public-schema'
   run(process.execPath, [hooks, 'block'], 0, JSON.stringify({ tool_input: { command: 'node harness.mjs capture --worktree "$WORKTREE"' } }))
   run(process.execPath, [hooks, 'block'], 2, JSON.stringify({ tool_input: { command: '$GIT_BINARY push' } }))
   run(process.execPath, [hooks, 'block'], 2, '{broken')
+  // A stub stands in for a translated git, which CI cannot be assumed to have installed.
+  const localizedBin = join(fixture, 'localized-git')
+  mkdirSync(localizedBin)
+  writeFileSync(join(localizedBin, 'git'), `#!${process.execPath}
+const english = 'fatal: not a git repository (or any of the parent directories): .git'
+const polish = 'fatal: to nie jest repozytorium gita (ani żaden z katalogów nadrzędnych): .git'
+const failure = process.env.STUB_GIT_FAILURE
+process.stderr.write((failure || (process.env.LC_ALL === 'C' ? english : polish)) + '\\n')
+process.exit(128)
+`)
+  chmodSync(join(localizedBin, 'git'), 0o755)
+  const originalPath = process.env.PATH
+  process.env.PATH = `${localizedBin}:${originalPath}`
+  process.env.LC_ALL = 'pl_PL.UTF-8'
+  run(process.execPath, [hooks, 'block'], 0, JSON.stringify({ cwd: fixture, tool_input: { command: 'ls' } }))
+  process.env.STUB_GIT_FAILURE = 'fatal: detected dubious ownership in repository'
+  run(process.execPath, [hooks, 'block'], 2, JSON.stringify({ cwd: fixture, tool_input: { command: 'ls' } }))
+  delete process.env.STUB_GIT_FAILURE
+  delete process.env.LC_ALL
+  process.env.PATH = originalPath
   const installedHooks = join(repo, '.claude', 'hooks', 'om-harness')
   cpSync(join(root, 'skills/om-harness/hooks'), installedHooks, { recursive: true })
   const settings = JSON.parse(readFileSync(join(installedHooks, 'hooks-settings-snippet.json'), 'utf8'))

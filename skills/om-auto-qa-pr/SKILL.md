@@ -96,12 +96,11 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
    the UI it shows** (routes, forms, tables, widgets). Never invent routes,
    fields, or behavior the diff does not contain.
 
-5. **Detect whether the change already ships a UI test.** Look in the diff for
-   an integration/E2E test covering the surface — the repo's own convention
-   (discover it the way `om-integration-tests` does: an `__integration__/`,
-   `e2e/`, or runner-config-driven location). Record `HAS_UI_TEST=true|false`;
-   step 12 keys on it. Unit tests do not count — the follow-up is about a
-   missing browser-level test.
+5. **Inventory existing test coverage.** Inspect the diff and existing suites
+   for integration/E2E (`__integration__/`, `e2e/`, or runner-config location),
+   unit, real-DB, and API tests touching the changed behaviors, noting which
+   regression paths they cover and which remain untested for step 12's gap
+   check.
 
 6. **Check out the code to verify.**
    - **PR mode:** verify in an **isolated worktree**, never the primary one —
@@ -191,13 +190,14 @@ In PR mode this skill consumes a `{prNumber}` (the `PR:` reference line a PR-pro
       posts links + artifact paths — surface that limitation, not a failure.
       Never store evidence on the change's own branch.
 
-12. **Follow-up UI-test scenario (only when `HAS_UI_TEST` from step 5 is
-    false).** When the change ships no browser-level test, record a
-    ready-to-implement scenario so a follow-up run can add it via
-    `om-integration-tests` — a second PR comment in PR mode (**comment-pr**), or
-    appended to `report.md` in local mode. Use the follow-up template in
-    `references/report-templates.md`. Default to evidence only; open a tracking
-    issue only when the operator asks.
+12. **Follow-up integration-test gate (always run).** Apply the coverage-gap
+    gate in `references/report-templates.md` (`skip` | `extend-existing` |
+    `api-only` | `browser-ui`) across every meaningful changed behavior and
+    regression path — partial test coverage does not short-circuit it. On
+    `skip`, post no new PR comment and append why to `report.json` `notes`.
+    Otherwise post or update one PR comment (**comment-pr**) — or append to
+    `report.md` locally — scoped only to the uncovered PR delta. Open a
+    tracking issue only when asked.
 
 13. **Labels, teardown, and lock release.**
 

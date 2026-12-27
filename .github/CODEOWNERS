@@ -5,5 +5,8 @@
 /.github/workflows/  @patzick @pkarw @dominikpalatynski
 /.github/actions/    @patzick @pkarw @dominikpalatynski
 
+# agent-browser-pin.yml runs a script from here with a write token.
+/scripts/            @patzick @pkarw @dominikpalatynski
+
 # Without this line, a PR could remove the rules above without owner approval.
 /.github/CODEOWNERS  @patzick @pkarw @dominikpalatynski

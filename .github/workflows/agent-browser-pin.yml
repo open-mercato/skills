@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   refresh-pin:
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the bump branch
@@ -36,7 +37,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh pr list --state open --head chore/bump-agent-browser --json number --jq length)" != "0" ]; then
+          # Qualify the branch with its owner: a fork PR can use the same branch name.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:chore/bump-agent-browser" --jq length)" != "0" ]; then
             echo "A bump PR is already open; nothing to do."
             exit 0
           fi

@@ -35,6 +35,17 @@ try {
   const staged = execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: scratch, encoding: 'utf8' }).trim().split('\n');
   assert.deepEqual(staged.sort(), [shipped, installed].sort(), 'the generated PR must include both descriptors');
 
+  // The job holds a write token, so keep it narrow and its script owner-reviewed.
+  assert.match(workflow, /^permissions:\n  contents: read\n\njobs:/m, 'workflow-level permissions must stay read-only');
+  assert.match(workflow, /^    if: \$\{\{ !github\.event\.repository\.fork \}\}$/m, 'the updater must not run in forks');
+  assert.match(workflow, /pulls\?state=open&head=\$GITHUB_REPOSITORY_OWNER:chore\/bump-agent-browser/, 'a fork PR must not count as the open bump PR');
+  const rules = readFileSync(join(root, '.github/CODEOWNERS'), 'utf8').split('\n').filter(line => /^[^#\s]/.test(line)).map(line => line.split(/\s+/));
+  const ownersOf = pattern => rules.find(([path]) => path === pattern)?.slice(1).sort();
+  assert.ok(ownersOf('/.github/workflows/')?.length, 'workflows must have code owners');
+  assert.deepEqual(ownersOf('/scripts/'), ownersOf('/.github/workflows/'), 'scripts must have the same owners as the workflows that run them');
+  const later = rules.slice(rules.findIndex(([path]) => path === '/scripts/') + 1).map(([path]) => path);
+  assert.ok(later.every(path => /^\/(?!scripts\b)[^*]+$/.test(path)), 'the last matching rule wins, so no later rule may cover /scripts/');
+
   writeFileSync(join(scratch, shipped), source);
   const custom = source + '\nLocal customization\n';
   writeFileSync(join(scratch, installed), custom);
